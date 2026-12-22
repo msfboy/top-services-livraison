@@ -293,96 +293,99 @@ def log_audit(actor_username: str, actor_role: str, action: str, details: str = 
 
 
 def seed_demo_data() -> None:
-    with get_conn() as conn:
-        if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
-            return
-        now = now_iso()
-        demo_users = [
-            ("patron", "Direction TOP SERVICES", "patron", "+22899450995", "patron123", "", 0.0),
-            ("secretaire", "Amina (Secrétaire)", "secretaire", "+22890184940", "sec123", "", 0.0),
-            ("koffi", "Koffi Mensah", "livreur", "+22891001101", "livreur123", "TG-4412-AX", 25.0),
-            ("komi", "Komi Agbé", "livreur", "+22891001102", "livreur123", "TG-8821-BC", 25.0),
-            ("yao", "Yao Tété", "livreur", "+22891001103", "livreur123", "TG-1904-DZ", 25.0),
-        ]
-        user_ids: Dict[str, int] = {}
-        for u, dn, role, ph, pwd, plate, pct in demo_users:
-            cur = conn.execute(
-                """
-                INSERT INTO users (username, display_name, role, phone, password_hash, bike_plate, commission_pct, active, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-                """,
-                (u, dn, role, ph, generate_password_hash(pwd), plate, pct, now),
-            )
-            user_ids[u] = int(cur.lastrowid)
+    try:
+        with get_conn() as conn:
+            if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] > 0:
+                return
+            now = now_iso()
+            demo_users = [
+                ("patron", "Direction TOP SERVICES", "patron", "+22899450995", "patron123", "", 0.0),
+                ("secretaire", "Amina (Secrétaire)", "secretaire", "+22890184940", "sec123", "", 0.0),
+                ("koffi", "Koffi Mensah", "livreur", "+22891001101", "livreur123", "TG-4412-AX", 25.0),
+                ("komi", "Komi Agbé", "livreur", "+22891001102", "livreur123", "TG-8821-BC", 25.0),
+                ("yao", "Yao Tété", "livreur", "+22891001103", "livreur123", "TG-1904-DZ", 25.0),
+            ]
+            user_ids: Dict[str, int] = {}
+            for u, dn, role, ph, pwd, plate, pct in demo_users:
+                cur = conn.execute(
+                    """
+                    INSERT INTO users (username, display_name, role, phone, password_hash, bike_plate, commission_pct, active, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    """,
+                    (u, dn, role, ph, generate_password_hash(pwd), plate, pct, now),
+                )
+                user_ids[u] = int(cur.lastrowid)
 
-        demo_merchants = [
-            ("MRC-ECLAT", "Boutique Éclat Mode", "Mme Adjoa", "+22892110011", "eclat@demo.tg", "Avédji Carrefour"),
-            ("MRC-SAVEURS", "Saveurs d'Avédji", "Chef Kokou", "+22892110022", "saveurs@demo.tg", "Tokoin Forever"),
-            ("MRC-TECHZONE", "TechZone Lomé", "M. Edem", "+22892110033", "techzone@demo.tg", "Hédzranawoé"),
-        ]
-        m_ids: Dict[str, int] = {}
-        for tok, nm, cn, ph, em, addr in demo_merchants:
-            cur = conn.execute(
-                """
-                INSERT INTO merchants (token, name, contact_name, phone, email, address, commission_mode, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 'deduct_fees', ?)
-                """,
-                (tok, nm, cn, ph, em, addr, now),
-            )
-            m_ids[tok] = int(cur.lastrowid)
+            demo_merchants = [
+                ("MRC-ECLAT", "Boutique Éclat Mode", "Mme Adjoa", "+22892110011", "eclat@demo.tg", "Avédji Carrefour"),
+                ("MRC-SAVEURS", "Saveurs d'Avédji", "Chef Kokou", "+22892110022", "saveurs@demo.tg", "Tokoin Forever"),
+                ("MRC-TECHZONE", "TechZone Lomé", "M. Edem", "+22892110033", "techzone@demo.tg", "Hédzranawoé"),
+            ]
+            m_ids: Dict[str, int] = {}
+            for tok, nm, cn, ph, em, addr in demo_merchants:
+                cur = conn.execute(
+                    """
+                    INSERT INTO merchants (token, name, contact_name, phone, email, address, commission_mode, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'deduct_fees', ?)
+                    """,
+                    (tok, nm, cn, ph, em, addr, now),
+                )
+                m_ids[tok] = int(cur.lastrowid)
 
-        t_str = today_str()
-        for uname, plate, km in (("koffi", "TG-4412-AX", 12450), ("komi", "TG-8821-BC", 8320)):
+            t_str = today_str()
+            for uname, plate, km in (("koffi", "TG-4412-AX", 12450), ("komi", "TG-8821-BC", 8320)):
+                conn.execute(
+                    "INSERT INTO driver_shifts (driver_id, shift_date, bike_plate, km_start, check_in_at, status) VALUES (?, ?, ?, ?, ?, 'en_service')",
+                    (user_ids[uname], t_str, plate, km, now),
+                )
+
+            t_minus_90 = (datetime.now() - timedelta(minutes=90)).isoformat(timespec="seconds")
+            t_minus_50 = (datetime.now() - timedelta(minutes=50)).isoformat(timespec="seconds")
+            t_minus_25 = (datetime.now() - timedelta(minutes=25)).isoformat(timespec="seconds")
+            t_minus_10 = (datetime.now() - timedelta(minutes=10)).isoformat(timespec="seconds")
+
+            demo_orders = [
+                ("COL-DEMO-1001", "4821", m_ids["MRC-ECLAT"], "Boutique Éclat Mode", "+22892110011", "Avédji", "Avédji Carrefour", "Nadège K.", "+22893112201", "Tokoin", "Près CHU Tokoin", "Robe soirée taille M", "standard", 1000, 18000, "recipient", "cash", "livree", user_ids["koffi"], "Nadège K.", 1, "", 5, "Livreur poli et rapide !", t_minus_90, t_minus_50, t_minus_25),
+                ("COL-DEMO-1002", "7392", m_ids["MRC-TECHZONE"], "TechZone Lomé", "+22892110033", "Hédzranawoé", "Marché Hédzranawoé", "Pascal D.", "+22893112202", "Agoè", "Carrefour Deux Lions", "Écouteurs Bluetooth Pro", "express", 2000, 25000, "recipient", "tmoney", "livree", user_ids["komi"], "Pascal D.", 1, "", 4, "Très bien emballé.", t_minus_90, t_minus_50, t_minus_10),
+                ("COL-DEMO-1003", "5140", m_ids["MRC-SAVEURS"], "Saveurs d'Avédji", "+22892110022", "Tokoin", "Tokoin Forever", "M. Lawson", "+22893112203", "Centre-Ville / Assivito", "Immeuble BIA", "2 Plateaux déjeuner VIP", "express", 1500, 12000, "recipient", "cash", "en_route", user_ids["koffi"], "", 0, "", None, "", t_minus_50, t_minus_25, ""),
+                ("COL-DEMO-1004", "6204", m_ids["MRC-ECLAT"], "Boutique Éclat Mode", "+22892110011", "Avédji", "Avédji Carrefour", "Clarisse T.", "+22893112204", "Baguida", "Zone Plage", "Sac à main cuir noir", "standard", 2000, 32000, "recipient", "cash", "ramassee", user_ids["komi"], "", 0, "", None, "", t_minus_25, t_minus_10, ""),
+                ("COL-DEMO-1005", "8815", None, "Client Kofi", "+22890445566", "Bè", "Bè Klikamé", "Bureau Sunu", "+22890778899", "Nyékonakpoè", "Rue des Banques", "Pli urgent contrats", "express", 1500, 0, "sender", "cash", "nouvelle", None, "", 0, "", None, "", t_minus_90, "", ""),
+                ("COL-DEMO-1006", "9044", m_ids["MRC-TECHZONE"], "TechZone Lomé", "+22892110033", "Hédzranawoé", "Marché Hédzranawoé", "Jonas A.", "+22893112206", "Adidogomé", "Carrefour Douane", "Chargeur Laptop 65W", "standard", 1500, 15000, "recipient", "cash", "echec", user_ids["yao"], "", 0, "Client injoignable après 3 appels", None, "", t_minus_90, t_minus_50, ""),
+            ]
+            for row in demo_orders:
+                (code, pin, mid, sname, sphone, pd, pa, rname, rphone, dd, da, desc, stype, dfee, cod, payer, pm, st, did, pod_n, pin_ok, fail_r, stars, rcom, ca, pa_at, da_at) = row
+                tot = (cod + dfee) if payer == "recipient" else cod
+                if pm == "prepaid":
+                    tot = 0.0
+                conn.execute(
+                    """
+                    INSERT INTO orders (
+                        tracking_code, delivery_pin, merchant_id, sender_name, sender_phone,
+                        pickup_district, pickup_address, recipient_name, recipient_phone,
+                        dropoff_district, dropoff_address, package_desc, service_type,
+                        delivery_fee, cod_amount, total_to_collect, fee_payer, payment_method,
+                        status, driver_id, pod_receiver_name, pod_pin_verified, failure_reason,
+                        rating_stars, rating_comment, assigned_at, picked_up_at, delivered_at,
+                        created_by, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', ?, ?)
+                    """,
+                    (code, pin, mid, sname, sphone, pd, pa, rname, rphone, dd, da, desc, stype, dfee, cod, tot, payer, pm, st, did, pod_n, pin_ok, fail_r, stars, rcom, ca if did else "", pa_at, da_at, ca, now),
+                )
+
             conn.execute(
-                "INSERT INTO driver_shifts (driver_id, shift_date, bike_plate, km_start, check_in_at, status) VALUES (?, ?, ?, ?, ?, 'en_service')",
-                (user_ids[uname], t_str, plate, km, now),
+                "INSERT INTO expenses (category, title, amount, driver_id, bike_plate, status, requested_by, decided_by, created_at) VALUES (?, ?, ?, ?, ?, 'auto_approved', 'secretaire', 'SOP Auto', ?)",
+                ("carburant", "Bon carburant matin — Koffi", 3000.0, user_ids["koffi"], "TG-4412-AX", now),
             )
-
-        t_minus_90 = (datetime.now() - timedelta(minutes=90)).isoformat(timespec="seconds")
-        t_minus_50 = (datetime.now() - timedelta(minutes=50)).isoformat(timespec="seconds")
-        t_minus_25 = (datetime.now() - timedelta(minutes=25)).isoformat(timespec="seconds")
-        t_minus_10 = (datetime.now() - timedelta(minutes=10)).isoformat(timespec="seconds")
-
-        demo_orders = [
-            ("COL-DEMO-1001", "4821", m_ids["MRC-ECLAT"], "Boutique Éclat Mode", "+22892110011", "Avédji", "Avédji Carrefour", "Nadège K.", "+22893112201", "Tokoin", "Près CHU Tokoin", "Robe soirée taille M", "standard", 1000, 18000, "recipient", "cash", "livree", user_ids["koffi"], "Nadège K.", 1, "", 5, "Livreur poli et rapide !", t_minus_90, t_minus_50, t_minus_25),
-            ("COL-DEMO-1002", "7392", m_ids["MRC-TECHZONE"], "TechZone Lomé", "+22892110033", "Hédzranawoé", "Marché Hédzranawoé", "Pascal D.", "+22893112202", "Agoè", "Carrefour Deux Lions", "Écouteurs Bluetooth Pro", "express", 2000, 25000, "recipient", "tmoney", "livree", user_ids["komi"], "Pascal D.", 1, "", 4, "Très bien emballé.", t_minus_90, t_minus_50, t_minus_10),
-            ("COL-DEMO-1003", "5140", m_ids["MRC-SAVEURS"], "Saveurs d'Avédji", "+22892110022", "Tokoin", "Tokoin Forever", "M. Lawson", "+22893112203", "Centre-Ville / Assivito", "Immeuble BIA", "2 Plateaux déjeuner VIP", "express", 1500, 12000, "recipient", "cash", "en_route", user_ids["koffi"], "", 0, "", None, "", t_minus_50, t_minus_25, ""),
-            ("COL-DEMO-1004", "6204", m_ids["MRC-ECLAT"], "Boutique Éclat Mode", "+22892110011", "Avédji", "Avédji Carrefour", "Clarisse T.", "+22893112204", "Baguida", "Zone Plage", "Sac à main cuir noir", "standard", 2000, 32000, "recipient", "cash", "ramassee", user_ids["komi"], "", 0, "", None, "", t_minus_25, t_minus_10, ""),
-            ("COL-DEMO-1005", "8815", None, "Client Kofi", "+22890445566", "Bè", "Bè Klikamé", "Bureau Sunu", "+22890778899", "Nyékonakpoè", "Rue des Banques", "Pli urgent contrats", "express", 1500, 0, "sender", "cash", "nouvelle", None, "", 0, "", None, "", t_minus_90, "", ""),
-            ("COL-DEMO-1006", "9044", m_ids["MRC-TECHZONE"], "TechZone Lomé", "+22892110033", "Hédzranawoé", "Marché Hédzranawoé", "Jonas A.", "+22893112206", "Adidogomé", "Carrefour Douane", "Chargeur Laptop 65W", "standard", 1500, 15000, "recipient", "cash", "echec", user_ids["yao"], "", 0, "Client injoignable après 3 appels", None, "", t_minus_90, t_minus_50, ""),
-        ]
-        for row in demo_orders:
-            (code, pin, mid, sname, sphone, pd, pa, rname, rphone, dd, da, desc, stype, dfee, cod, payer, pm, st, did, pod_n, pin_ok, fail_r, stars, rcom, ca, pa_at, da_at) = row
-            tot = (cod + dfee) if payer == "recipient" else cod
-            if pm == "prepaid":
-                tot = 0.0
             conn.execute(
-                """
-                INSERT INTO orders (
-                    tracking_code, delivery_pin, merchant_id, sender_name, sender_phone,
-                    pickup_district, pickup_address, recipient_name, recipient_phone,
-                    dropoff_district, dropoff_address, package_desc, service_type,
-                    delivery_fee, cod_amount, total_to_collect, fee_payer, payment_method,
-                    status, driver_id, pod_receiver_name, pod_pin_verified, failure_reason,
-                    rating_stars, rating_comment, assigned_at, picked_up_at, delivered_at,
-                    created_by, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'seed', ?, ?)
-                """,
-                (code, pin, mid, sname, sphone, pd, pa, rname, rphone, dd, da, desc, stype, dfee, cod, tot, payer, pm, st, did, pod_n, pin_ok, fail_r, stars, rcom, ca if did else "", pa_at, da_at, ca, now),
+                "INSERT INTO expenses (category, title, amount, driver_id, bike_plate, status, requested_by, decided_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', 'secretaire', '', ?)",
+                ("maintenance", "Remplacement pneu arrière moto Komi", 14000.0, user_ids["komi"], "TG-8821-BC", now),
             )
-
-        conn.execute(
-            "INSERT INTO expenses (category, title, amount, driver_id, bike_plate, status, requested_by, decided_by, created_at) VALUES (?, ?, ?, ?, ?, 'auto_approved', 'secretaire', 'SOP Auto', ?)",
-            ("carburant", "Bon carburant matin — Koffi", 3000.0, user_ids["koffi"], "TG-4412-AX", now),
-        )
-        conn.execute(
-            "INSERT INTO expenses (category, title, amount, driver_id, bike_plate, status, requested_by, decided_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', 'secretaire', '', ?)",
-            ("maintenance", "Remplacement pneu arrière moto Komi", 14000.0, user_ids["komi"], "TG-8821-BC", now),
-        )
-        conn.execute(
-            "INSERT INTO audit_logs (actor_username, actor_role, action, details, created_at) VALUES ('system', 'patron', 'seed_demo', 'Initialisation des données de démonstration Livraison 360°', ?)",
-            (now,),
-        )
+            conn.execute(
+                "INSERT INTO audit_logs (actor_username, actor_role, action, details, created_at) VALUES ('system', 'patron', 'seed_demo', 'Initialisation des données de démonstration TOP SERVICES', ?)",
+                (now,),
+            )
+    except (sqlite3.IntegrityError, sqlite3.OperationalError):
+        return
 
 
 def get_settings() -> Dict[str, str]:
