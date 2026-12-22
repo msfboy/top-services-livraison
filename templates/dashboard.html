@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tour de Contrôle — {{ settings.company_name }} · Livraison 360°</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body data-csrf="{{ csrf_token }}" data-role="{{ user.role }}">
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand" style="flex-direction:column;align-items:flex-start;gap:8px;">
+        <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="brand-logo-img" style="max-width:100%;height:50px;" />
+        <div>
+          <div class="brand-title">{{ settings.company_name }}</div>
+          <div class="brand-sub">Rapidité · Sécurité · Efficacité</div>
+        </div>
+      </div>
+      <button class="nav-btn active" data-tab="dispatch">📡 Dispatch Live</button>
+      <button class="nav-btn" data-tab="cod">💰 Caisse COD Livreurs</button>
+      <button class="nav-btn" data-tab="merchants">🛍️ Marchands &amp; COD</button>
+      <button class="nav-btn" data-tab="expenses">⛽ Dépenses &amp; SOP</button>
+      <button class="nav-btn" data-tab="report">📊 Rapport 19h30 &amp; Audit</button>
+      {% if user.role == 'patron' %}
+        <button class="nav-btn" data-tab="admin">⚙️ Tarifs &amp; Équipe</button>
+      {% endif %}
+      <div class="sidebar-foot">
+        <div>Connecté : <strong style="color:#fff;">{{ user.display_name }}</strong></div>
+        <div>Rôle : <code>{{ user.role }}</code></div>
+        <a href="/livreur" target="_blank">📱 Vue Mobile Livreur</a><br />
+        <a href="/commander" target="_blank">📦 Lien Commande Client</a><br />
+        <a href="/logout" style="color:#fca5a5;">↩ Déconnexion</a>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle" style="font-size:20px;">📡 Tour de Contrôle &amp; Dispatch Live</h1>
+          <div class="muted">{{ settings.company_tagline }}</div>
+        </div>
+        <div class="topbar-actions">
+          <a href="/api/export/orders.xlsx" class="btn btn-light btn-sm">📥 Export Excel</a>
+          <button type="button" class="btn btn-primary btn-sm" id="openNewOrderBtn">+ Nouvelle Commande Express</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <div class="kpi-grid" id="topKpis">
+          <div class="kpi-card"><div class="kpi-lbl">🚚 Courses en cours</div><div class="kpi-val" id="kpiInProg">0</div><div class="kpi-sub" id="kpiDeliveredSub">0 livrées</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">✅ Taux de succès</div><div class="kpi-val" id="kpiSuccess" style="color:var(--ok);">100 %</div><div class="kpi-sub" id="kpiAvgRating">Note ★ —</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">💵 CA Livraisons</div><div class="kpi-val" id="kpiRevFees" style="color:var(--teal);">0 F</div><div class="kpi-sub" id="kpiNetSub">Bénéfice net : 0 F</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">🛍️ COD Collecté</div><div class="kpi-val" id="kpiCodTot">0 F</div><div class="kpi-sub">Fonds marchands</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">🔒 Caisse Livreurs Due</div><div class="kpi-val" id="kpiDriverDue" style="color:#d97706;">0 F</div><div class="kpi-sub">À clôturer ce soir</div></div>
+          <div class="kpi-card"><div class="kpi-lbl">🚨 Alertes Ouvertes</div><div class="kpi-val" id="kpiAlerts" style="color:var(--danger);">0</div><div class="kpi-sub" id="kpiPendExpSub">0 dépense(s) en attente</div></div>
+        </div>
+
+        <!-- TAB 1: DISPATCH -->
+        <section class="tab-panel active" id="tab-dispatch">
+          <div class="card">
+            <div class="card-head">
+              <h3>Commandes &amp; Affectation Livreurs</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <select id="fltStatus" class="select">
+                  <option value="">Tous statuts</option>
+                  <option value="nouvelle">Nouvelle</option>
+                  <option value="assignee">Assignée</option>
+                  <option value="ramassee">Ramassée</option>
+                  <option value="en_route">En route</option>
+                  <option value="livree">Livrée ✅</option>
+                  <option value="reportee">Reportée</option>
+                  <option value="echec">Échec / Retour</option>
+                </select>
+                <input id="fltSearch" class="input" placeholder="Rechercher code, client, quartier…" />
+                <button type="button" class="btn btn-light btn-sm" id="refreshBtn">🔄</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Colis / PIN</th><th>Expéditeur → Destinataire</th><th>Livraison</th><th>Montants</th><th>Livreur</th><th>Statut</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="ordersTbody"><tr><td colspan="7" class="empty">Chargement…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: CAISSE COD -->
+        <section class="tab-panel" id="tab-cod">
+          <div class="card">
+            <div class="card-head"><h3>💰 Caisse COD des Livreurs (Anti-Fraude &amp; Clôture Soir)</h3></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Livreur / Moto</th><th>Service</th><th>En cours</th><th>Cash Attendu</th><th>Mobile Money</th><th>Total à Reverser</th><th>Commission</th><th>Action</th></tr></thead>
+                <tbody id="codTbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">Historique des Clôtures Caisse</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Code</th><th>Date</th><th>Livreur</th><th>Attendu</th><th>Reçu</th><th>Écart</th><th>Validé par</th></tr></thead>
+                <tbody id="settlementsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: MARCHANDS -->
+        <section class="tab-panel" id="tab-merchants">
+          <div class="card">
+            <h3 style="margin-bottom:10px;">+ Ajouter une Boutique / Client E-Commerce</h3>
+            <form id="merchantForm" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="mcName" class="input" placeholder="Nom boutique *" required style="flex:1;min-width:170px;" />
+              <input id="mcContact" class="input" placeholder="Nom gérant" />
+              <input id="mcPhone" class="input" placeholder="WhatsApp (+228...)" />
+              <input id="mcAddr" class="input" placeholder="Quartier / Adresse" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Créer Compte Marchand</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">🛍️ Comptes E-Commerce &amp; Reversements COD</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Boutique</th><th>Colis Total / À solder</th><th>COD Brut</th><th>Frais Déduits</th><th>Net à Reverser</th><th>Portail Privé</th><th>Action</th></tr></thead>
+                <tbody id="merchantsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">Historique des Bordereaux de Reversement</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Bordereau</th><th>Marchand</th><th>Colis</th><th>COD Brut</th><th>Frais</th><th>Net Reversé</th><th>Mode</th></tr></thead>
+                <tbody id="payoutsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: DÉPENSES -->
+        <section class="tab-panel" id="tab-expenses">
+          <div class="card">
+            <h3 style="margin-bottom:6px;">⛽ Enregistrer une Dépense / Bon Carburant</h3>
+            <div class="muted" style="margin-bottom:10px;">Règle SOP : auto-approuvée jusqu'à <strong>{{ settings.auto_approve_expense_limit }} FCFA</strong>. Au-delà, validation Patron obligatoire.</div>
+            <form id="expForm" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <select id="exCat" class="select">
+                <option value="carburant">⛽ Carburant</option>
+                <option value="maintenance">🔧 Maintenance Moto</option>
+                <option value="salaires">💼 Salaires / Avance</option>
+                <option value="autre">📦 Autre charge</option>
+              </select>
+              <input id="exTitle" class="input" placeholder="Libellé (ex: Carburant Koffi) *" required style="flex:1;min-width:190px;" />
+              <input id="exAmount" class="input" type="number" min="1" placeholder="Montant FCFA *" required style="width:140px;" />
+              <input id="exPlate" class="input" placeholder="Plaque moto" style="width:130px;" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Enregistrer</button>
+            </form>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">Journal des Dépenses &amp; Approbations</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Catégorie</th><th>Libellé</th><th>Montant</th><th>Demandeur</th><th>Statut</th><th>Décision Patron</th></tr></thead>
+                <tbody id="expensesTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 5: RAPPORT 19H30 & AUDIT -->
+        <section class="tab-panel" id="tab-report">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3>📲 Synthèse Automatique Patron (19h30)</h3>
+                <a id="sendBossWaBtn" href="#" target="_blank" rel="noopener" class="btn btn-wa btn-sm">💬 Envoyer WhatsApp Patron</a>
+              </div>
+              <pre class="wa-pre" id="bossWaPreview">Chargement…</pre>
+            </div>
+            <div class="card">
+              <h3 style="margin-bottom:10px;">🚨 Alertes Avis Clients (≤ 3★)</h3>
+              <div id="alertsList"></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">🔒 Journal d'Audit Inviolable</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Date</th><th>Utilisateur</th><th>Rôle</th><th>Action</th><th>Détails</th></tr></thead>
+                <tbody id="auditTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 6: ADMIN -->
+        {% if user.role == 'patron' %}
+        <section class="tab-panel" id="tab-admin">
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="margin-bottom:10px;">🗺️ Grille Tarifaire par Quartier</h3>
+              <form id="zoneForm" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                <input id="znDist" class="input" placeholder="Quartier *" required style="flex:1;min-width:130px;" />
+                <input id="znCode" class="input" placeholder="Zone" value="ZONE-B" style="width:90px;" />
+                <input id="znFee" class="input" type="number" placeholder="Tarif F" required style="width:100px;" />
+                <button type="submit" class="btn btn-primary btn-sm">Enregistrer</button>
+              </form>
+              <div class="table-wrap"><table><thead><tr><th>Quartier</th><th>Zone</th><th>Standard</th><th>+Express</th></tr></thead><tbody id="zonesTbody"></tbody></table></div>
+            </div>
+            <div class="card">
+              <h3 style="margin-bottom:10px;">👥 Équipe &amp; Flotte Motos</h3>
+              <form id="userForm" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+                <input id="usUsername" class="input" placeholder="Identifiant *" required />
+                <input id="usName" class="input" placeholder="Nom complet *" required />
+                <select id="usRole" class="select"><option value="livreur">Livreur</option><option value="secretaire">Secrétaire</option><option value="patron">Patron</option></select>
+                <input id="usPhone" class="input" placeholder="Téléphone" />
+                <input id="usPlate" class="input" placeholder="Plaque moto" />
+                <input id="usPass" class="input" placeholder="Mot de passe" value="livreur123" />
+                <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1 / -1;">+ Ajouter Membre</button>
+              </form>
+              <div class="table-wrap"><table><thead><tr><th>Nom</th><th>Rôle</th><th>Moto</th><th>Comm.</th></tr></thead><tbody id="usersTbody"></tbody></table></div>
+            </div>
+          </div>
+        </section>
+        {% endif %}
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL NOUVELLE COMMANDE EXPRESS -->
+  <div class="modal-bg hidden" id="orderModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>+ Nouvelle Commande Express</h3>
+        <button type="button" class="btn btn-light btn-sm" onclick="closeOrderModal()">✕</button>
+      </div>
+      <form id="newOrderForm">
+        <div class="grid-2">
+          <div class="field"><label>Expéditeur / Boutique *</label><input id="noSender" class="input" required placeholder="Boutique ou client" /></div>
+          <div class="field"><label>Tél Expéditeur</label><input id="noSenderPh" class="input" placeholder="+228..." /></div>
+          <div class="field"><label>Destinataire *</label><input id="noRecip" class="input" required placeholder="Nom du client final" /></div>
+          <div class="field"><label>Tél Destinataire *</label><input id="noRecipPh" class="input" required placeholder="+228..." /></div>
+          <div class="field"><label>Quartier Retrait</label><select id="noPickup" class="select">{% for z in zones %}<option value="{{ z.district }}">{{ z.district }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Quartier Livraison *</label><select id="noDropoff" class="select">{% for z in zones %}<option value="{{ z.district }}" data-fee="{{ z.base_fee|int }}">{{ z.district }} ({{ z.base_fee|int }} F)</option>{% endfor %}</select></div>
+          <div class="field"><label>Adresse / Repère</label><input id="noAddr" class="input" placeholder="Carrefour, boutique, couleur portail…" /></div>
+          <div class="field"><label>Type de service</label><select id="noService" class="select"><option value="standard">Standard</option><option value="express">Express (+500 F)</option><option value="fragile">Fragile (+500 F)</option></select></div>
+          <div class="field"><label>Montant COD Marchand (FCFA)</label><input id="noCod" class="input" type="number" min="0" value="0" /></div>
+          <div class="field"><label>Qui paie la livraison ?</label><select id="noPayer" class="select"><option value="recipient">Destinataire</option><option value="sender">Expéditeur</option></select></div>
+          <div class="field"><label>Mode paiement</label><select id="noPayMethod" class="select"><option value="cash">Espèces</option><option value="tmoney">TMoney / Mixx</option><option value="flooz">Flooz</option><option value="prepaid">Déjà payé</option></select></div>
+          <div class="field"><label>Assigner livreur</label><select id="noDriver" class="select"><option value="">— Non assigné —</option>{% for d in drivers %}<option value="{{ d.id }}">{{ d.display_name }} ({{ d.bike_plate }})</option>{% endfor %}</select></div>
+        </div>
+        <div class="field"><label>Description du colis</label><input id="noDesc" class="input" placeholder="Ex: 1 robe, 1 carton, documents…" /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;">✅ Créer &amp; Générer le Code Suivi + PIN</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CLOTURE CAISSE COD -->
+  <div class="modal-bg hidden" id="settleModal">
+    <div class="modal">
+      <div class="modal-head"><h3>💰 Clôture Caisse Soir Livreur</h3><button type="button" class="btn btn-light btn-sm" onclick="document.getElementById('settleModal').classList.add('hidden')">✕</button></div>
+      <div id="settleInfo" style="margin-bottom:12px;padding:10px;background:#f0f9ff;border-radius:10px;font-size:13px;"></div>
+      <form id="settleForm">
+        <input type="hidden" id="stDriverId" />
+        <div class="field"><label>Montant réel remis (FCFA) *</label><input id="stAmount" class="input" type="number" min="0" required /></div>
+        <div class="grid-2">
+          <div class="field"><label>Mode</label><select id="stMethod" class="select"><option value="cash">Espèces</option><option value="tmoney">TMoney / Mixx</option><option value="flooz">Flooz</option></select></div>
+          <div class="field"><label>Référence</label><input id="stRef" class="input" placeholder="Ex: TM-8832" /></div>
+        </div>
+        <div class="field"><label>Note / Explication si écart</label><input id="stNotes" class="input" placeholder="Optionnel" /></div>
+        <button type="submit" class="btn btn-ok" style="width:100%;justify-content:center;padding:11px;">🔒 Valider la Clôture Caisse</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toastBox"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

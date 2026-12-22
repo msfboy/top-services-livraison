@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Connexion — {{ settings.company_name }} · Livraison 360°</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body {
+      min-height: 100vh; display: grid; place-items: center; padding: 20px;
+      background: linear-gradient(135deg, #2e0838 0%, #4a1259 58%, #e84c22 100%);
+    }
+    .login-card {
+      width: 100%; max-width: 440px; background: #fff; border-radius: 20px;
+      padding: 30px 28px; box-shadow: 0 28px 70px rgba(0,0,0,0.35);
+      border-top: 5px solid #e84c22;
+    }
+    .demo-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+    .demo-btn {
+      padding: 9px 6px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 10px;
+      cursor: pointer; font-weight: 700; font-size: 11.5px; color: #0b1f3a;
+    }
+    .demo-btn:hover { background: #e0f2fe; border-color: #006e89; }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <div style="text-align:center;margin-bottom:18px;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:82px;width:auto;object-fit:contain;margin:0 auto 6px;display:block;" />
+      <div style="font-size:13px;font-weight:700;color:#4a1259;font-style:italic;">L'efficacité au service de vos besoins</div>
+      <div class="muted" style="margin-top:3px;">{{ settings.company_phone }} · {{ settings.company_email or 'topservices228@gmail.com' }}</div>
+    </div>
+
+    {% if error %}
+      <div style="background:#fee2e2;color:#991b1b;padding:10px 12px;border-radius:10px;font-size:13px;font-weight:700;margin-bottom:12px;">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="/login">
+      <div class="field">
+        <label for="uInput">Identifiant</label>
+        <input id="uInput" name="username" class="input" required placeholder="patron, secretaire ou koffi" />
+      </div>
+      <div class="field">
+        <label for="pInput">Mot de passe</label>
+        <input id="pInput" name="password" type="password" class="input" required placeholder="••••••••" />
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;font-size:14.5px;">🔐 Se connecter</button>
+    </form>
+
+    <div style="margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
+      <div class="muted" style="font-weight:700;text-align:center;">⚡ Accès Rapide Démo (1 clic) :</div>
+      <div class="demo-row">
+        <button type="button" class="demo-btn" onclick="fillDemo('patron','patron123')">👑 Patron</button>
+        <button type="button" class="demo-btn" onclick="fillDemo('secretaire','sec123')">👩‍💼 Secrétaire</button>
+        <button type="button" class="demo-btn" onclick="fillDemo('koffi','livreur123')">🛵 Livreur</button>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:14px;font-size:12px;">
+        <a href="/commander" style="color:#e84c22;font-weight:700;">📦 Commander un colis</a>
+        <a href="/suivi/COL-DEMO-1003" style="color:#4a1259;font-weight:700;">🔍 Suivi démo</a>
+      </div>
+    </div>
+  </div>
+  <script>
+    function fillDemo(u, p) {
+      document.getElementById("uInput").value = u;
+      document.getElementById("pInput").value = p;
+    }
+  </script>
+</body>
+</html>

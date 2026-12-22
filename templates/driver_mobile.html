@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portail Mobile Livreur — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { padding-bottom: 40px; }
+    .drv-hero {
+      background: linear-gradient(135deg, #2e0838 0%, #4a1259 75%, #6b1e7e 100%); color: #fff; padding: 18px 16px;
+      border-bottom: 4px solid #e84c22;
+    }
+    .drv-wrap { max-width: 600px; margin: 0 auto; padding: 14px 12px; }
+    .job-card {
+      background: #fff; border: 1px solid #dbe4ee; border-radius: 14px; padding: 14px;
+      margin-bottom: 12px; box-shadow: 0 4px 14px rgba(11,31,58,0.06);
+    }
+    .job-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+  </style>
+</head>
+<body data-csrf="{{ csrf_token }}">
+  <div class="drv-hero">
+    <div style="max-width:600px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="brand-logo-img" style="height:44px;" />
+        <div>
+          <div style="font-size:10.5px;color:#ffb49e;font-weight:700;text-transform:uppercase;">{{ settings.company_name }} · LIVREUR</div>
+          <h1 style="font-size:18px;">🛵 {{ user.display_name }}</h1>
+          <div style="font-size:11.5px;color:#e9d5ff;">Moto : {{ user.bike_plate or '—' }}</div>
+        </div>
+      </div>
+      <a href="/logout" class="btn btn-light btn-sm">↩ Quitter</a>
+    </div>
+  </div>
+
+  <div class="drv-wrap">
+    <div class="kpi-grid" style="grid-template-columns:1fr 1fr;">
+      <div class="kpi-card">
+        <div class="kpi-lbl">💵 Caisse à reverser</div>
+        <div class="kpi-val" id="drvCashDue" style="font-size:20px;color:#d97706;">0 F</div>
+        <div class="kpi-sub" id="drvUnsettledSub">0 colis à clôturer</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-lbl">🏆 Commission gagnée</div>
+        <div class="kpi-val" id="drvComm" style="font-size:20px;color:#059669;">0 F</div>
+        <div class="kpi-sub" id="drvShiftSub">Service : —</div>
+      </div>
+    </div>
+
+    <div class="card" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px;">
+      <input id="drvKm" class="input" type="number" placeholder="Kilométrage moto" style="flex:1;min-width:130px;" />
+      <button type="button" class="btn btn-ok btn-sm" onclick="doShift('in')">🟢 Démarrer Service</button>
+      <button type="button" class="btn btn-light btn-sm" onclick="doShift('out')">⏹ Fin Service</button>
+    </div>
+
+    <h3 style="margin:12px 0 8px;">📦 Mes Courses Assignées</h3>
+    <div id="drvJobs"><div class="empty">Chargement…</div></div>
+  </div>
+
+  <!-- MODAL POD PREUVE DE LIVRAISON -->
+  <div class="modal-bg hidden" id="podModal">
+    <div class="modal">
+      <div class="modal-head"><h3>✅ Preuve de Livraison (POD)</h3><button type="button" class="btn btn-light btn-sm" onclick="closePod()">✕</button></div>
+      <form id="podForm">
+        <input type="hidden" id="podOid" />
+        <div class="field"><label>Code PIN secret du client (recommandé)</label><input id="podPin" class="input" inputmode="numeric" maxlength="4" placeholder="Ex: 4821" /></div>
+        <div class="field"><label>Nom de la personne qui reçoit</label><input id="podReceiver" class="input" placeholder="Ex: Mme Nadège" /></div>
+        <div class="field"><label>Mode de paiement encaissé</label><select id="podMethod" class="select"><option value="cash">Espèces</option><option value="tmoney">TMoney / Mixx</option><option value="flooz">Flooz</option><option value="prepaid">Déjà payé</option></select></div>
+        <div class="field"><label>Photo preuve du colis (optionnel)</label><input id="podPhoto" type="file" accept="image/*" capture="environment" class="input" /></div>
+        <button type="submit" class="btn btn-ok" style="width:100%;justify-content:center;padding:12px;">🚀 Confirmer Colis Livré</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toastBox"></div>
+  <script>
+    const CSRF = document.body.dataset.csrf;
+    const toast = (m, err=false) => {
+      const el = document.getElementById("toastBox");
+      el.textContent = m; el.className = "toast" + (err ? " err" : "");
+      setTimeout(() => el.classList.add("hidden"), 3200);
+    };
+    const esc = (s) => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+    async function loadMe() {
+      const r = await fetch("/api/driver/me");
+      const d = await r.json();
+      const c = d.cash || {};
+      document.getElementById("drvCashDue").textContent = c.total_expected_fmt || "0 FCFA";
+      document.getElementById("drvUnsettledSub").textContent = `${c.unsettled_count || 0} colis livrés non soldés`;
+      document.getElementById("drvComm").textContent = c.commission_fmt || "0 FCFA";
+      document.getElementById("drvShiftSub").textContent = `Service : ${c.shift_status || "hors_service"}`;
+
+      const box = document.getElementById("drvJobs");
+      const orders = d.orders || [];
+      if (!orders.length) { box.innerHTML = '<div class="empty">Aucune course assignée pour le moment.</div>'; return; }
+      box.innerHTML = orders.map(o => {
+        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.dropoff_address + " " + o.dropoff_district + " Lomé Togo")}`;
+        const phClean = (o.recipient_phone || "").replace(/\D/g, "");
+        const waUrl = phClean ? `https://wa.me/${phClean}?text=${encodeURIComponent("Bonjour " + o.recipient_name + ", je suis votre livreur pour le colis " + o.tracking_code + ".")}` : "#";
+        let btns = "";
+        if (o.status === "assignee") btns = `<button class="btn btn-primary btn-sm" onclick="setStatus(${o.id}, 'ramassee')">📦 Colis Ramassé</button>`;
+        else if (o.status === "ramassee") btns = `<button class="btn btn-primary btn-sm" onclick="setStatus(${o.id}, 'en_route')">🛵 En route</button>`;
+        else if (o.status === "en_route") btns = `<button class="btn btn-ok btn-sm" onclick="openPod(${o.id}, '${esc(o.payment_method)}')">✅ Livrer (POD)</button> <button class="btn btn-danger btn-sm" onclick="failOrder(${o.id})">✕ Échec</button>`;
+        return `
+          <div class="job-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <strong><code>${esc(o.tracking_code)}</code></strong>
+              <span class="badge b-${esc(o.status)}">${esc(o.status_label)}</span>
+            </div>
+            <div style="margin-top:6px;font-size:14px;"><strong>${esc(o.recipient_name)}</strong> · ${esc(o.dropoff_district)}</div>
+            <div class="muted">${esc(o.dropoff_address || o.package_desc)}</div>
+            <div style="margin-top:6px;font-weight:700;color:#006e89;">À encaisser : ${esc(o.total_to_collect_fmt)} (${esc(o.payment_method)})</div>
+            <div class="job-actions">
+              <a href="tel:${esc(o.recipient_phone)}" class="btn btn-light btn-sm" style="justify-content:center;">📞 Appeler</a>
+              <a href="${waUrl}" target="_blank" class="btn btn-wa btn-sm" style="justify-content:center;">💬 WA</a>
+              <a href="${mapsUrl}" target="_blank" class="btn btn-light btn-sm" style="justify-content:center;">📍 GPS</a>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">${btns}</div>
+          </div>`;
+      }).join("");
+    }
+
+    async function doShift(action) {
+      const r = await fetch("/api/driver/checkin", {
+        method: "POST", headers: {"Content-Type":"application/json", "X-CSRF-Token": CSRF},
+        body: JSON.stringify({ action, km: Number(document.getElementById("drvKm").value || 0) }),
+      });
+      const d = await r.json();
+      if (d.ok) { toast(action === "in" ? "Service démarré !" : "Service clôturé !"); loadMe(); }
+      else toast(d.error || "Erreur", true);
+    }
+
+    async function setStatus(oid, status) {
+      const r = await fetch(`/api/driver/orders/${oid}/pod`, {
+        method: "POST", headers: {"Content-Type":"application/json", "X-CSRF-Token": CSRF},
+        body: JSON.stringify({ status }),
+      });
+      const d = await r.json();
+      if (d.ok) { toast("Statut mis à jour !"); loadMe(); }
+      else toast(d.error || "Erreur", true);
+    }
+
+    async function failOrder(oid) {
+      const reason = prompt("Motif de l'échec / report (obligatoire) :", "Client injoignable");
+      if (!reason) return;
+      const r = await fetch(`/api/driver/orders/${oid}/pod`, {
+        method: "POST", headers: {"Content-Type":"application/json", "X-CSRF-Token": CSRF},
+        body: JSON.stringify({ status: "echec", failure_reason: reason }),
+      });
+      const d = await r.json();
+      if (d.ok) { toast("Échec enregistré."); loadMe(); }
+      else toast(d.error || "Erreur", true);
+    }
+
+    function openPod(oid, pm) {
+      document.getElementById("podOid").value = oid;
+      document.getElementById("podMethod").value = pm || "cash";
+      document.getElementById("podModal").classList.remove("hidden");
+    }
+    function closePod() { document.getElementById("podModal").classList.add("hidden"); }
+
+    document.getElementById("podForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const oid = document.getElementById("podOid").value;
+      const fd = new FormData();
+      fd.append("status", "livree");
+      fd.append("delivery_pin", document.getElementById("podPin").value.trim());
+      fd.append("pod_receiver_name", document.getElementById("podReceiver").value.trim());
+      fd.append("payment_method", document.getElementById("podMethod").value);
+      const file = document.getElementById("podPhoto").files[0];
+      if (file) fd.append("photo", file);
+      const r = await fetch(`/api/driver/orders/${oid}/pod`, {
+        method: "POST", headers: {"X-CSRF-Token": CSRF}, body: fd,
+      });
+      const d = await r.json();
+      if (d.ok) { toast("✅ Colis livré & caisse mise à jour !"); closePod(); document.getElementById("podForm").reset(); loadMe(); }
+      else toast(d.error || "Preuve invalide", true);
+    });
+    loadMe();
+  </script>
+</body>
+</html>

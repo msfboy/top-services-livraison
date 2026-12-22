@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portail Marchand {{ merchant.name }} — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body style="padding:20px 14px 50px;">
+  <div style="max-width:980px;margin:0 auto;">
+    <div style="background:linear-gradient(135deg,#2e0838,#4a1259 70%,#6b1e7e);color:#fff;padding:24px 26px;border-radius:18px;border-bottom:4px solid #e84c22;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;">
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="brand-logo-img" style="height:56px;" />
+        <div>
+          <div style="font-size:11px;color:#ffb49e;font-weight:700;text-transform:uppercase;">{{ settings.company_name }} · PORTAIL PRIVÉ MARCHAND</div>
+          <h1 style="font-size:23px;margin-top:4px;">🛍️ {{ merchant.name }}</h1>
+          <div style="font-size:12.5px;color:#f3e8ff;">{{ merchant.contact_name }} · {{ merchant.phone }} · {{ merchant.address }}</div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-gold btn-sm no-print" onclick="window.print()">🖨️ Imprimer Relevé COD</button>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-lbl">📦 Colis Total</div><div class="kpi-val">{{ kpis.total_orders }}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">🚚 En cours</div><div class="kpi-val" style="color:var(--teal);">{{ kpis.in_progress_count }}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">✅ Livrés</div><div class="kpi-val" style="color:var(--ok);">{{ kpis.delivered_count }}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">💸 Net à percevoir</div><div class="kpi-val" style="color:#d97706;">{{ kpis.net_due_fmt }}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">🏦 Déjà reversé</div><div class="kpi-val" style="color:#059669;font-size:19px;">{{ kpis.total_paid_fmt }}</div></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:10px;">Suivi de vos Colis</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Code</th><th>Destinataire</th><th>Quartier</th><th>COD</th><th>Frais</th><th>Statut</th></tr></thead>
+          <tbody>
+            {% for o in orders %}
+              <tr>
+                <td><a href="/suivi/{{ o.tracking_code }}" target="_blank"><code>{{ o.tracking_code }}</code></a></td>
+                <td><strong>{{ o.recipient_name }}</strong></td>
+                <td>{{ o.dropoff_district }}</td>
+                <td>{{ o.cod_amount_fmt }}</td>
+                <td>{{ o.delivery_fee_fmt }}</td>
+                <td><span class="badge b-{{ o.status }}">{{ o.status_label }}</span></td>
+              </tr>
+            {% else %}
+              <tr><td colspan="6" class="empty">Aucun colis pour le moment.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

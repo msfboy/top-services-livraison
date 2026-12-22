@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suivi Colis {{ order.tracking_code }} — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { background: linear-gradient(155deg, #f7f4f9 0%, #f3e8ff 65%, #fff1ec 100%); padding: 20px 14px 50px; min-height: 100vh; }
+    .wrap { max-width: 680px; margin: 0 auto; }
+    .hero { background: linear-gradient(135deg, #2e0838 0%, #4a1259 70%, #6b1e7e 100%); color: #fff; padding: 22px 24px; border-radius: 18px; border-bottom: 4px solid #e84c22; margin-bottom: 16px; display:flex; align-items:center; gap:15px; flex-wrap:wrap; }
+    .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 14px 0; }
+    .step { text-align: center; padding: 8px 4px; border-radius: 10px; background: #f1f5f9; font-size: 11px; font-weight: 700; color: #64748b; }
+    .step.done { background: #d1fae5; color: #065f46; }
+    .star-btn { font-size: 32px; border: 0; background: transparent; cursor: pointer; color: #cbd5e1; }
+    .star-btn.active { color: #f59e0b; }
+  </style>
+</head>
+<body>
+  {% set rank = {'nouvelle': 1, 'assignee': 2, 'ramassee': 3, 'en_route': 4, 'livree': 5}.get(order.status, 1) %}
+  <div class="wrap">
+    <div class="hero">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="brand-logo-img" style="height:54px;" />
+      <div>
+        <div style="font-size:11px;color:#ffb49e;font-weight:700;text-transform:uppercase;">{{ settings.company_name }} · SUIVI EN DIRECT</div>
+        <h1 style="font-size:22px;margin-top:4px;">Colis {{ order.tracking_code }}</h1>
+        <div style="font-size:13px;color:#f3e8ff;">Destinataire : <strong>{{ order.recipient_name }}</strong> · {{ order.dropoff_district }}</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span class="badge b-{{ order.status }}" style="font-size:13px;padding:5px 12px;">{{ order.status_label }}</span>
+        <a href="/recu/{{ order.tracking_code }}" target="_blank" class="btn btn-light btn-sm">🧾 Télécharger Reçu PDF</a>
+      </div>
+
+      <div class="steps">
+        <div class="step {% if rank >= 1 %}done{% endif %}">1. Reçue</div>
+        <div class="step {% if rank >= 2 %}done{% endif %}">2. Assignée</div>
+        <div class="step {% if rank >= 3 %}done{% endif %}">3. Ramassée</div>
+        <div class="step {% if rank >= 4 %}done{% endif %}">4. En route</div>
+        <div class="step {% if rank >= 5 %}done{% endif %}">5. Livrée</div>
+      </div>
+
+      <div class="grid-2" style="margin-top:12px;font-size:13.5px;">
+        <div><strong>Expéditeur :</strong> {{ order.sender_name }}<br /><strong>Colis :</strong> {{ order.package_desc }}<br /><strong>À régler :</strong> {{ order.total_to_collect_fmt }}</div>
+        <div>
+          <strong>Livreur :</strong> {{ order.driver_name or 'En attente d’affectation' }}<br />
+          {% if order.driver_phone %}<strong>Tél livreur :</strong> {{ order.driver_phone }}<br />{% endif %}
+          {% if order.pod_pin_verified %}<span class="badge b-ok">✓ Livraison vérifiée par Code PIN</span>{% endif %}
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:8px;">⭐ Évaluer cette livraison</h3>
+      {% if order.rating_stars %}
+        <div style="font-size:14px;color:#065f46;font-weight:700;">Merci ! Vous avez noté : {{ '★' * order.rating_stars }} ({{ order.rating_stars }}/5)</div>
+      {% else %}
+        <div id="rateStars">
+          {% for i in range(1, 6) %}<button type="button" class="star-btn active" data-s="{{ i }}">★</button>{% endfor %}
+        </div>
+        <textarea id="rateComment" class="input" rows="2" style="width:100%;margin:8px 0;" placeholder="Un commentaire sur la rapidité ou l'accueil ?"></textarea>
+        <button type="button" class="btn btn-primary btn-sm" id="sendRateBtn">Envoyer mon avis</button>
+        <div id="rateRes" style="margin-top:8px;font-weight:700;font-size:13px;"></div>
+      {% endif %}
+    </div>
+  </div>
+  <script>
+    let stars = 5;
+    document.querySelectorAll("#rateStars .star-btn").forEach(b => b.addEventListener("click", () => {
+      stars = Number(b.dataset.s);
+      document.querySelectorAll("#rateStars .star-btn").forEach(x => x.classList.toggle("active", Number(x.dataset.s) <= stars));
+    }));
+    document.getElementById("sendRateBtn")?.addEventListener("click", async () => {
+      const r = await fetch("/api/public/track/{{ order.tracking_code }}/rate", {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ rating_stars: stars, rating_comment: document.getElementById("rateComment").value.trim() }),
+      });
+      const d = await r.json();
+      document.getElementById("rateRes").textContent = d.ok ? (d.is_alert ? "Merci — votre retour a été transmis en priorité à la Direction." : "Merci infiniment pour votre avis !") : (d.error || "Erreur");
+    });
+  </script>
+</body>
+</html>

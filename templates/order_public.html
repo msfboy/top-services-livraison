@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Commander une Livraison — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { background: linear-gradient(155deg, #f7f4f9 0%, #f3e8ff 65%, #fff1ec 100%); padding: 20px 14px 50px; min-height: 100vh; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .hero { background: linear-gradient(135deg, #2e0838 0%, #4a1259 70%, #6b1e7e 100%); color: #fff; padding: 24px 26px; border-radius: 18px; border-bottom: 4px solid #e84c22; margin-bottom: 16px; }
+    .fee-box { background: #fff1ec; border: 2px solid #e84c22; border-radius: 12px; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="brand-logo-img" style="height:62px;max-width:155px;" />
+      <div style="flex:1;min-width:220px;">
+        <div style="font-size:11px;color:#ffb49e;font-weight:700;text-transform:uppercase;">{{ settings.company_name }} · {{ settings.company_phone }}</div>
+        <h1 style="font-size:23px;margin-top:4px;">📦 Commander une Livraison Express</h1>
+        <p style="margin:6px 0 0;color:#f3e8ff;font-size:13.5px;">Colis, documents, repas… Tarif automatique par quartier · Code de suivi &amp; Code PIN de sécurité immédiats.</p>
+      </div>
+    </div>
+
+    <div class="card" id="orderCard">
+      <form id="pubOrderForm">
+        <div class="grid-2">
+          <div class="field"><label>Expéditeur / Boutique *</label><input id="poSender" class="input" required placeholder="Votre nom ou boutique" /></div>
+          <div class="field"><label>Votre WhatsApp *</label><input id="poSenderPh" class="input" required placeholder="+228 90..." /></div>
+          <div class="field"><label>Destinataire *</label><input id="poRecip" class="input" required placeholder="Nom du client" /></div>
+          <div class="field"><label>Tél Destinataire *</label><input id="poRecipPh" class="input" required placeholder="+228 91..." /></div>
+          <div class="field"><label>Quartier de retrait</label><select id="poPickup" class="select">{% for z in zones %}<option value="{{ z.district }}">{{ z.district }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Quartier de livraison *</label><select id="poDropoff" class="select">{% for z in zones %}<option value="{{ z.district }}">{{ z.district }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Adresse / Repère précis</label><input id="poAddr" class="input" placeholder="Carrefour, couleur portail…" /></div>
+          <div class="field"><label>Urgence / Type</label><select id="poService" class="select"><option value="standard">Standard</option><option value="express">Express (+500 F)</option><option value="fragile">Fragile (+500 F)</option></select></div>
+          <div class="field"><label>Montant produit à encaisser (COD, F)</label><input id="poCod" class="input" type="number" min="0" value="0" /></div>
+          <div class="field"><label>Qui paie la livraison ?</label><select id="poPayer" class="select"><option value="recipient">Destinataire</option><option value="sender">Expéditeur</option></select></div>
+        </div>
+        <div class="field"><label>Contenu du colis</label><input id="poDesc" class="input" placeholder="Ex: Chaussures, repas, documents…" /></div>
+
+        <div class="fee-box">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#b83210;">TARIF LIVRAISON ESTIMÉ</div>
+            <div class="muted" id="feeZoneLbl">Calcul automatique par zone</div>
+          </div>
+          <div id="feeVal" style="font-size:26px;font-weight:800;color:#2e0838;">1 000 FCFA</div>
+        </div>
+
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:13px;font-size:15px;">🚀 Confirmer ma Commande</button>
+      </form>
+    </div>
+
+    <div class="card" id="okCard" style="display:none;text-align:center;">
+      <div style="font-size:44px;">✅</div>
+      <h2 style="margin:6px 0;">Commande Enregistrée !</h2>
+      <div id="okDetails" style="margin:12px 0;font-size:14.5px;line-height:1.7;"></div>
+      <a id="okTrackLink" href="#" class="btn btn-primary">🔍 Suivre mon colis en direct</a>
+    </div>
+  </div>
+
+  <script>
+    async function refreshFee() {
+      const d = encodeURIComponent(document.getElementById("poDropoff").value);
+      const s = encodeURIComponent(document.getElementById("poService").value);
+      const r = await fetch(`/api/public/quote-fee?district=${d}&service_type=${s}`);
+      const j = await r.json();
+      document.getElementById("feeVal").textContent = j.delivery_fee_fmt;
+      document.getElementById("feeZoneLbl").textContent = `${j.zone_code} · Service ${j.service_type}`;
+    }
+    document.getElementById("poDropoff").addEventListener("change", refreshFee);
+    document.getElementById("poService").addEventListener("change", refreshFee);
+    refreshFee();
+
+    document.getElementById("pubOrderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const r = await fetch("/api/public/orders", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          sender_name: document.getElementById("poSender").value.trim(),
+          sender_phone: document.getElementById("poSenderPh").value.trim(),
+          recipient_name: document.getElementById("poRecip").value.trim(),
+          recipient_phone: document.getElementById("poRecipPh").value.trim(),
+          pickup_district: document.getElementById("poPickup").value,
+          dropoff_district: document.getElementById("poDropoff").value,
+          dropoff_address: document.getElementById("poAddr").value.trim(),
+          service_type: document.getElementById("poService").value,
+          cod_amount: Number(document.getElementById("poCod").value || 0),
+          fee_payer: document.getElementById("poPayer").value,
+          package_desc: document.getElementById("poDesc").value.trim(),
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) { alert(j.error || "Erreur"); return; }
+      const o = j.order;
+      document.getElementById("orderCard").style.display = "none";
+      document.getElementById("okCard").style.display = "block";
+      document.getElementById("okDetails").innerHTML = `Code de suivi : <strong><code>${o.tracking_code}</code></strong><br />Code PIN secret (à remettre au livreur à la réception) : <strong style="color:#006e89;font-size:20px;">${o.delivery_pin}</strong><br />Total à régler à la livraison : <strong>${o.total_to_collect_fmt}</strong>`;
+      document.getElementById("okTrackLink").href = `/suivi/${o.tracking_code}`;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Reçu {{ order.tracking_code }} — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body style="padding:24px;background:#eef2f7;">
+  <div style="max-width:680px;margin:0 auto 12px;text-align:right;" class="no-print">
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">🖨️ Imprimer / Télécharger PDF</button>
+  </div>
+  <div class="card" style="max-width:680px;margin:0 auto;border-top:5px solid #e84c22;padding:28px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e4dae9;padding-bottom:14px;margin-bottom:16px;gap:14px;">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:56px;width:auto;object-fit:contain;" />
+        <div>
+          <h1 style="font-size:20px;color:#4a1259;">{{ settings.company_name }}</h1>
+          <div class="muted">{{ settings.company_phone }}</div>
+          <div class="muted">{{ settings.company_email or 'topservices228@gmail.com' }}</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="muted" style="color:#e84c22;font-weight:700;">REÇU OFFICIEL</div>
+        <strong style="font-size:17px;color:#2e0838;">{{ order.tracking_code }}</strong>
+      </div>
+    </div>
+    <div class="grid-2" style="font-size:13.5px;margin-bottom:16px;">
+      <div><strong>Expéditeur :</strong> {{ order.sender_name }}<br /><span class="muted">{{ order.sender_phone }} · {{ order.pickup_district }}</span></div>
+      <div><strong>Destinataire :</strong> {{ order.recipient_name }}<br /><span class="muted">{{ order.recipient_phone }} · {{ order.dropoff_district }}</span></div>
+    </div>
+    <table>
+      <thead><tr><th>Description</th><th>Service</th><th style="text-align:right;">Montant</th></tr></thead>
+      <tbody>
+        <tr><td>{{ order.package_desc }} — Frais de livraison</td><td>{{ order.service_type }}</td><td style="text-align:right;"><strong>{{ order.delivery_fee_fmt }}</strong></td></tr>
+        {% if order.cod_amount > 0 %}
+        <tr><td>Montant marchand encaissé (COD)</td><td>Tiers</td><td style="text-align:right;"><strong>{{ order.cod_amount_fmt }}</strong></td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    <div style="text-align:right;font-size:18px;font-weight:800;margin-top:14px;color:#0b1f3a;">
+      Total à encaisser : {{ order.total_to_collect_fmt }}
+    </div>
+    <div style="margin-top:18px;padding-top:12px;border-top:1px dashed #cbd5e1;font-size:12px;color:#475569;display:flex;justify-content:space-between;">
+      <span>Statut : <strong>{{ order.status_label }}</strong> · Livreur : {{ order.driver_name or '—' }}</span>
+      <span>Émis le {{ order.created_at[:10] }}</span>
+    </div>
+  </div>
+</body>
+</html>
