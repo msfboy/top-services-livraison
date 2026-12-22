@@ -17,17 +17,36 @@
           <div class="brand-sub">Rapidité · Sécurité · Efficacité</div>
         </div>
       </div>
+      <div class="nav-section-lbl">Opérations Livraison</div>
       <button class="nav-btn active" data-tab="dispatch">📡 Dispatch Live</button>
-      <button class="nav-btn" data-tab="cod">💰 Caisse COD Livreurs</button>
-      <button class="nav-btn" data-tab="merchants">🛍️ Marchands &amp; COD</button>
+      <button class="nav-btn" data-tab="cod">💰 Caisse COD</button>
+      <button class="nav-btn" data-tab="merchants">🛍️ Marchands</button>
+
+      <div class="nav-section-lbl">Commercial &amp; 8 Services</div>
+      <button class="nav-btn" data-tab="crm">👥 Contacts CRM</button>
+      <button class="nav-btn" data-tab="deals">📈 Pipeline Kanban</button>
+      <button class="nav-btn" data-tab="catalog">🗂️ Catalogue Services</button>
+      <button class="nav-btn" data-tab="quotes">📄 Devis Officiels</button>
+      <button class="nav-btn" data-tab="bookings">📅 Rendez-vous</button>
+
+      <div class="nav-section-lbl">Marketing &amp; Croissance</div>
+      <button class="nav-btn" data-tab="campaigns">📣 Campagnes WA/Email</button>
+      <button class="nav-btn" data-tab="ambassadors">🤝 Ambassadeurs</button>
+      <button class="nav-btn" data-tab="reviews">⭐ Avis &amp; NPS</button>
+
+      <div class="nav-section-lbl">Pilotage &amp; Autonomie</div>
+      <button class="nav-btn" data-tab="pilotage">🧠 Pilotage &amp; IA</button>
+      <button class="nav-btn" data-tab="team-ops">✅ Équipe &amp; SOPs</button>
       <button class="nav-btn" data-tab="expenses">⛽ Dépenses &amp; SOP</button>
-      <button class="nav-btn" data-tab="report">📊 Rapport 19h30 &amp; Audit</button>
+      <button class="nav-btn" data-tab="report">📊 Rapport 19h30</button>
       {% if user.role == 'patron' %}
-        <button class="nav-btn" data-tab="admin">⚙️ Tarifs &amp; Équipe</button>
+        <button class="nav-btn" data-tab="admin">⚙️ Config &amp; Équipe</button>
       {% endif %}
       <div class="sidebar-foot">
         <div>Connecté : <strong style="color:#fff;">{{ user.display_name }}</strong></div>
         <div>Rôle : <code>{{ user.role }}</code></div>
+        <a href="/catalogue" target="_blank">🌐 Catalogue Public</a><br />
+        <a href="/war-room" target="_blank">🖥️ War Room Direction</a><br />
         <a href="/livreur" target="_blank">📱 Vue Mobile Livreur</a><br />
         <a href="/commander" target="_blank">📦 Lien Commande Client</a><br />
         <a href="/logout" style="color:#fca5a5;">↩ Déconnexion</a>
@@ -41,6 +60,9 @@
           <div class="muted">{{ settings.company_tagline }}</div>
         </div>
         <div class="topbar-actions">
+          <a href="/catalogue" target="_blank" class="btn btn-light btn-sm">🌐 Catalogue</a>
+          <a href="/war-room" target="_blank" class="btn btn-light btn-sm">🖥️ War Room</a>
+          <button type="button" class="btn btn-light btn-sm" id="openNewQuoteBtn">📄 + Devis</button>
           <a href="/api/export/orders.xlsx" class="btn btn-light btn-sm">📥 Export Excel</a>
           <button type="button" class="btn btn-primary btn-sm" id="openNewOrderBtn">+ Nouvelle Commande Express</button>
         </div>
@@ -196,7 +218,292 @@
           </div>
         </section>
 
-        <!-- TAB 6: ADMIN -->
+        <!-- TAB 6: CRM CONTACTS (WHATSAPP / EMAIL SEPARES) -->
+        <section class="tab-panel" id="tab-crm">
+          <div class="card">
+            <div class="card-head">
+              <h3>👥 Base Contacts CRM Premium (WhatsApp &amp; Email séparés)</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-light btn-sm" id="syncCrmBtn">🔄 Sync Commandes/Marchands</button>
+                <a href="/api/export/contacts.xlsx?channel=whatsapp" class="btn btn-light btn-sm">📥 Excel WA</a>
+                <a href="/api/export/contacts.xlsx?channel=email" class="btn btn-light btn-sm">📥 Excel Email</a>
+                <button type="button" class="btn btn-light btn-sm" onclick="toggleCsvBox()">📂 Import CSV</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openContactModal()">+ Contact</button>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px;">
+              <div class="channel-tabs" id="crmChannelTabs">
+                <button type="button" class="ch-pill active" data-ch="">Tous (<span id="crmCntAll">0</span>)</button>
+                <button type="button" class="ch-pill" data-ch="whatsapp">💬 WhatsApp (<span id="crmCntWa">0</span>)</button>
+                <button type="button" class="ch-pill" data-ch="email">✉️ Email (<span id="crmCntEm">0</span>)</button>
+                <button type="button" class="ch-pill" data-ch="both">🔗 Les deux (<span id="crmCntBoth">0</span>)</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <select id="crmSegFlt" class="select">
+                  <option value="">Tous segments</option>
+                  <option value="vip">VIP</option>
+                  <option value="marchand">Marchand</option>
+                  <option value="entreprise">Entreprise</option>
+                  <option value="client">Client</option>
+                  <option value="prospect">Prospect</option>
+                </select>
+                <input id="crmSearch" class="input" placeholder="Nom, tél, email, tag…" />
+              </div>
+            </div>
+            <div id="csvImportBox" class="hidden" style="background:#faf6fc;border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:12px;">
+              <div class="muted" style="margin-bottom:6px;">Collez vos lignes CSV (en-têtes acceptés : <code>nom,telephone,email,entreprise,quartier,tags</code>) :</div>
+              <textarea id="csvInput" rows="3" style="width:100%;" placeholder="nom,telephone,email,entreprise,quartier,tags&#10;Jean K,+22890112233,jean@ex.tg,Ets Alpha,Tokoin,vip"></textarea>
+              <div style="margin-top:6px;display:flex;gap:8px;">
+                <button type="button" class="btn btn-primary btn-sm" id="doImportCsvBtn">Importer maintenant</button>
+                <button type="button" class="btn btn-light btn-sm" onclick="toggleCsvBox()">Fermer</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Nom / Entreprise</th><th>Canal WhatsApp</th><th>Canal Email</th><th>Segment &amp; Tags</th><th>Score</th><th>Actions</th></tr></thead>
+                <tbody id="crmTbody"><tr><td colspan="6" class="empty">Cliquez sur l'onglet pour charger.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 7: PIPELINE KANBAN DEALS -->
+        <section class="tab-panel" id="tab-deals">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>📈 Pipeline Commercial Kanban</h3>
+                <div class="muted" id="dealsSummary">Pipeline : 0 F · Pondéré : 0 F · Gagné : 0 F</div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openDealModal()">+ Opportunité</button>
+            </div>
+            <div class="kanban-grid" id="kanbanBoard"></div>
+          </div>
+        </section>
+
+        <!-- TAB 8: CATALOGUE 8 SERVICES -->
+        <section class="tab-panel" id="tab-catalog">
+          <div class="card">
+            <div class="card-head">
+              <h3>🗂️ Catalogue des 8 Pôles de Services TOP SERVICES</h3>
+              <a href="/catalogue" target="_blank" class="btn btn-gold btn-sm">🌐 Ouvrir Page Publique</a>
+            </div>
+            <form id="catForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:14px;">
+              <input id="ctTitle" class="input" placeholder="Titre du service *" required />
+              <input id="ctCat" class="input" placeholder="Pôle (ex: Entretien)" required />
+              <input id="ctPrice" class="input" type="number" min="0" placeholder="Prix FCFA" required />
+              <input id="ctComm" class="input" type="number" min="0" max="80" value="10" placeholder="Comm. %" />
+              <input id="ctIcon" class="input" value="✨" placeholder="Icône" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Ajouter Service</button>
+            </form>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Service</th><th>Pôle</th><th>Tarif départ</th><th>Comm. Ambassadeur</th><th>Statut</th><th>Action</th></tr></thead>
+                <tbody id="catalogTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 9: DEVIS OFFICIELS -->
+        <section class="tab-panel" id="tab-quotes">
+          <div class="card">
+            <div class="card-head">
+              <h3>📄 Devis Officiels &amp; Acceptation en Ligne</h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openQuoteModal()">+ Nouveau Devis</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Code</th><th>Client</th><th>Pôle</th><th>Total Net</th><th>Statut</th><th>Actions</th></tr></thead>
+                <tbody id="quotesTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 10: RENDEZ-VOUS -->
+        <section class="tab-panel" id="tab-bookings">
+          <div class="card">
+            <div class="card-head">
+              <h3>📅 Rendez-vous &amp; Visites Terrain</h3>
+              <a href="/rdv" target="_blank" class="btn btn-light btn-sm">🔗 Lien Public RDV</a>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Code</th><th>Client</th><th>Pôle</th><th>Date &amp; Heure</th><th>Lieu</th><th>Statut</th><th>Action</th></tr></thead>
+                <tbody id="bookingsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 11: CAMPAGNES WA / EMAIL & RELANCES AUTO -->
+        <section class="tab-panel" id="tab-campaigns">
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="margin-bottom:8px;">📣 Nouvelle Diffusion WhatsApp / Email</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;" id="campTplBtns"></div>
+              <form id="campForm">
+                <div class="field"><label>Titre campagne *</label><input id="cpTitle" class="input" required placeholder="Ex: Relance Marchands Décembre" /></div>
+                <div class="grid-3">
+                  <div class="field"><label>Canal</label><select id="cpChannel" class="select"><option value="whatsapp">💬 WhatsApp</option><option value="email">✉️ Email SMTP</option></select></div>
+                  <div class="field"><label>Segment</label><select id="cpSeg" class="select"><option value="">Tous</option><option value="vip">VIP</option><option value="marchand">Marchand</option><option value="entreprise">Entreprise</option><option value="client">Client</option><option value="prospect">Prospect</option></select></div>
+                  <div class="field"><label>Tag (filtre)</label><select id="cpTag" class="select"><option value="">Tous tags</option></select></div>
+                </div>
+                <div class="field hidden" id="cpSubjWrap"><label>Objet Email</label><input id="cpSubject" class="input" placeholder="Objet du mail corporate" /></div>
+                <div class="field"><label>Message * (variable : <code>&#123;&#123;nom&#125;&#125;</code>)</label><textarea id="cpBody" rows="4" required placeholder="Bonjour &#123;&#123;nom&#125;&#125;, ..."></textarea></div>
+                <div style="background:#f3eef6;padding:9px 12px;border-radius:9px;margin-bottom:10px;font-size:12.5px;">
+                  Audience ciblée exacte : <strong id="cpAudCount">0</strong> contact(s) éligible(s).
+                  <button type="button" class="btn btn-light btn-sm" style="margin-left:8px;" id="cpPreviewBtn">👁️ Prévisualiser</button>
+                </div>
+                <div id="cpPreviewList" class="hidden" style="max-height:130px;overflow-y:auto;margin-bottom:10px;font-size:12px;"></div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary btn-sm">🚀 Créer Campagne</button>
+                  <label class="hidden" id="cpSendNowLbl" style="display:flex;align-items:center;gap:6px;font-size:12.5px;"><input type="checkbox" id="cpSendNow" /> Envoyer SMTP immédiatement</label>
+                </div>
+              </form>
+            </div>
+            <div class="card">
+              <h3 style="margin-bottom:8px;">🔔 Relances Intelligentes Prioritaires</h3>
+              <div id="followupsBox"><div class="empty">Chargement…</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">Historique des Campagnes</h3>
+            <div class="table-wrap">
+              <table><thead><tr><th>Titre</th><th>Canal</th><th>Audience</th><th>Envoyés</th><th>Statut</th><th>Détail</th></tr></thead><tbody id="campsTbody"></tbody></table>
+            </div>
+            <div id="campLogsWrap" class="hidden" style="margin-top:14px;border-top:1px solid var(--border);padding-top:12px;">
+              <h4 id="campLogsTitle" style="margin-bottom:8px;">Destinataires</h4>
+              <div class="table-wrap"><table><thead><tr><th>Nom</th><th>Cible</th><th>Statut</th><th>Action</th></tr></thead><tbody id="campLogsTbody"></tbody></table></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 12: AMBASSADEURS & COMMISSIONS -->
+        <section class="tab-panel" id="tab-ambassadors">
+          <div class="card">
+            <h3 style="margin-bottom:10px;">🤝 Pages Personnelles Équipe &amp; Ambassadeurs</h3>
+            <form id="ambForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <input id="abName" class="input" placeholder="Nom complet *" required />
+              <input id="abSlug" class="input" placeholder="Slug lien (ex: marie)" />
+              <input id="abPhone" class="input" placeholder="WhatsApp" />
+              <select id="abRole" class="select"><option value="ambassadeur">Ambassadeur</option><option value="equipe">Équipe</option></select>
+              <input id="abPct" class="input" type="number" min="0" max="60" value="10" style="width:90px;" />
+              <button type="submit" class="btn btn-primary btn-sm">+ Créer Page Perso</button>
+            </form>
+            <div class="table-wrap">
+              <table><thead><tr><th>Partenaire</th><th>Lien Perso</th><th>Taux</th><th>Ventes</th><th>Comm. Due</th><th>Versée</th></tr></thead><tbody id="ambTbody"></tbody></table>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:10px;">Historique Commissions</h3>
+            <div class="table-wrap">
+              <table><thead><tr><th>Partenaire</th><th>Réf.</th><th>Vente</th><th>Commission</th><th>Statut</th><th>Action</th></tr></thead><tbody id="commTbody"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 13: AVIS & NPS -->
+        <section class="tab-panel" id="tab-reviews">
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-lbl">Score NPS</div><div class="kpi-val" id="npsScore">0</div><div class="kpi-sub">Promoteurs − Détracteurs</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Moyenne Étoiles</div><div class="kpi-val" id="npsAvg">—</div><div class="kpi-sub" id="npsCount">0 avis</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Promoteurs (5★)</div><div class="kpi-val" id="npsProm" style="color:var(--ok);">0</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Détracteurs (≤ 3★)</div><div class="kpi-val" id="npsDet" style="color:var(--danger);">0</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>⭐ Tous les Avis Clients (Livraisons &amp; 8 Services)</h3>
+              <a href="/avis" target="_blank" class="btn btn-gold btn-sm">🔗 Lien Collecte Avis</a>
+            </div>
+            <div class="table-wrap">
+              <table><thead><tr><th>Client</th><th>Service</th><th>Note</th><th>Commentaire</th><th>Source</th></tr></thead><tbody id="reviewsTbody"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 14: PILOTAGE & COPILOTE IA -->
+        <section class="tab-panel" id="tab-pilotage">
+          <div class="kpi-grid">
+            <div class="kpi-card"><div class="kpi-lbl">CA Total Consolidé</div><div class="kpi-val" id="plRevTot">0 F</div><div class="kpi-sub" id="plRevSub">Livraisons + Devis</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Objectif Mensuel</div><div class="kpi-val" id="plGoalPct">0 %</div><div class="progress-track"><div class="progress-fill" id="plGoalBar" style="width:0%;"></div></div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Score d'Autonomie</div><div class="kpi-val" id="plAutScore" style="color:var(--ok);">0/100</div><div class="kpi-sub" id="plAutSub">SOPs, PIN, Rapports</div></div>
+            <div class="kpi-card"><div class="kpi-lbl">Pipeline Pondéré</div><div class="kpi-val" id="plPipe">0 F</div><div class="kpi-sub" id="plPipeSub">Opportunités actives</div></div>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3>🤖 Copilote IA Direction TOP SERVICES</h3>
+                <a href="/war-room" target="_blank" class="btn btn-light btn-sm">🖥️ War Room Plein Écran</a>
+              </div>
+              <div class="ai-box" id="aiChatBox"><div class="ai-msg bot">Bonjour ! Je suis le Copilote IA TOP SERVICES. Posez-moi une question sur votre CA, vos livreurs, vos devis, vos alertes COD ou votre score d'autonomie.</div></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Fais moi un bilan complet')">📊 Bilan complet</button>
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Performance des livreurs')">🛵 Livreurs</button>
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Devis et pipeline commercial')">💼 Pipeline</button>
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Alertes caisse et retards')">🚨 Alertes COD</button>
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Score autonomie equipe')">🛡️ Autonomie</button>
+                <button type="button" class="tpl-chip" onclick="askAiQuick('Ecris un message WhatsApp de prospection')">💬 Script WA</button>
+              </div>
+              <form id="aiForm" style="display:flex;gap:8px;">
+                <input id="aiInput" class="input" style="flex:1;" placeholder="Posez une question à votre Copilote IA…" required />
+                <button type="submit" class="btn btn-primary btn-sm">Envoyer</button>
+              </form>
+            </div>
+            <div class="card">
+              <h3 style="margin-bottom:10px;">🎯 Objectifs Mensuels</h3>
+              <form id="goalForm" class="field">
+                <label>Objectif CA mensuel (FCFA)</label><input id="glRev" class="input" type="number" min="100000" value="2500000" />
+                <label style="margin-top:8px;">Objectif Livraisons / mois</label><input id="glOrd" class="input" type="number" min="1" value="300" />
+                <label style="margin-top:8px;">Nouveaux marchands / mois</label><input id="glMer" class="input" type="number" min="1" value="15" />
+                <button type="submit" class="btn btn-gold btn-sm" style="margin-top:12px;">💾 Mettre à jour les objectifs</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 15: ÉQUIPE (TÂCHES MATIN, RAPPORTS SOIR, SOPs) -->
+        <section class="tab-panel" id="tab-team-ops">
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3>✅ Plan d'Action du Jour (Matin 08h00)</h3>
+                <a href="/rapport-equipe" target="_blank" class="btn btn-light btn-sm">📝 Form. Rapport Soir</a>
+              </div>
+              <form id="taskForm" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+                <select id="tkUser" class="select"></select>
+                <input id="tkTitle" class="input" placeholder="Nouvelle tâche…" required style="flex:1;min-width:140px;" />
+                <select id="tkPrio" class="select"><option value="normale">Normale</option><option value="haute">Haute</option></select>
+                <input id="tkDue" class="input" value="17:00" style="width:74px;" />
+                <button type="submit" class="btn btn-primary btn-sm">+</button>
+              </form>
+              <div id="tasksList"></div>
+              <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+                <div class="muted" style="font-weight:700;margin-bottom:6px;">📲 Envoyer Brief Matin / Rappel Soir WhatsApp :</div>
+                <div id="briefBtnsRow" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+              </div>
+            </div>
+            <div class="card">
+              <h3 style="margin-bottom:10px;">🌙 Rapports d'Activité du Soir</h3>
+              <div id="dailyReportsBox"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>📚 Manuel des Procédures Standardisées (SOPs Autonomie)</h3></div>
+            <form id="sopForm" style="display:grid;grid-template-columns:100px 140px 1fr 130px;gap:8px;margin-bottom:8px;">
+              <input id="spCode" class="input" placeholder="SOP-06" required />
+              <input id="spCat" class="input" placeholder="Catégorie" value="Opérations" />
+              <input id="spTitle" class="input" placeholder="Titre de la procédure *" required />
+              <select id="spRole" class="select"><option value="secretaire">Secrétaire</option><option value="livreur">Livreur</option><option value="patron">Patron</option></select>
+              <textarea id="spSteps" rows="2" required placeholder="Étapes numérotées…" style="grid-column:1 / -1;"></textarea>
+              <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1 / -1;justify-content:center;">💾 Enregistrer cette SOP</button>
+            </form>
+            <div id="sopsList"></div>
+          </div>
+        </section>
+
+        <!-- TAB 16: ADMIN -->
         {% if user.role == 'patron' %}
         <section class="tab-panel" id="tab-admin">
           <div class="grid-2">
@@ -222,6 +529,21 @@
                 <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1 / -1;">+ Ajouter Membre</button>
               </form>
               <div class="table-wrap"><table><thead><tr><th>Nom</th><th>Rôle</th><th>Moto</th><th>Comm.</th></tr></thead><tbody id="usersTbody"></tbody></table></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="margin-bottom:8px;">✉️ Configuration Email SMTP (Gmail / Mot de passe d'application)</h3>
+            <form id="smtpForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;">
+              <input id="smHost" class="input" placeholder="Serveur SMTP" value="smtp.gmail.com" />
+              <input id="smPort" class="input" placeholder="Port (587 ou 465)" value="587" />
+              <input id="smEmail" class="input" type="email" placeholder="Adresse email d'envoi" />
+              <input id="smPass" class="input" type="password" placeholder="Mot de passe d'application" />
+              <input id="smFrom" class="input" placeholder="Nom expéditeur" value="TOP SERVICES" />
+              <button type="submit" class="btn btn-primary btn-sm">💾 Enregistrer SMTP</button>
+            </form>
+            <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="smTestTo" class="input" type="email" placeholder="Envoyer un email de test à…" style="min-width:240px;" />
+              <button type="button" class="btn btn-light btn-sm" id="smTestBtn">📨 Tester l'envoi</button>
             </div>
           </div>
         </section>
@@ -272,6 +594,80 @@
         </div>
         <div class="field"><label>Note / Explication si écart</label><input id="stNotes" class="input" placeholder="Optionnel" /></div>
         <button type="submit" class="btn btn-ok" style="width:100%;justify-content:center;padding:11px;">🔒 Valider la Clôture Caisse</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL NOUVEAU CONTACT CRM -->
+  <div class="modal-bg hidden" id="contactModal">
+    <div class="modal">
+      <div class="modal-head"><h3>+ Contact CRM</h3><button type="button" class="btn btn-light btn-sm" onclick="$('contactModal').classList.add('hidden')">✕</button></div>
+      <form id="contactForm">
+        <div class="grid-2">
+          <div class="field"><label>Nom complet *</label><input id="cnName" class="input" required /></div>
+          <div class="field"><label>Entreprise</label><input id="cnComp" class="input" /></div>
+          <div class="field"><label>WhatsApp / Tél</label><input id="cnPhone" class="input" placeholder="+228..." /></div>
+          <div class="field"><label>Email</label><input id="cnEmail" class="input" type="email" /></div>
+          <div class="field"><label>Segment</label><select id="cnSeg" class="select"><option value="prospect">Prospect</option><option value="client">Client</option><option value="marchand">Marchand</option><option value="entreprise">Entreprise</option><option value="vip">VIP</option></select></div>
+          <div class="field"><label>Quartier</label><input id="cnDist" class="input" /></div>
+        </div>
+        <div class="field"><label>Tags (séparés par virgule)</label><input id="cnTags" class="input" placeholder="ecommerce,entretien,vip" /></div>
+        <div class="field"><label>Notes</label><textarea id="cnNotes" rows="2"></textarea></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">💾 Enregistrer Contact</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL FICHE CONTACT 360° -->
+  <div class="modal-bg hidden" id="c360Modal">
+    <div class="modal modal-wide">
+      <div class="modal-head"><h3 id="c360Title">Fiche Contact 360°</h3><button type="button" class="btn btn-light btn-sm" onclick="$('c360Modal').classList.add('hidden')">✕</button></div>
+      <div id="c360Body"></div>
+    </div>
+  </div>
+
+  <!-- MODAL NOUVEAU DEAL KANBAN -->
+  <div class="modal-bg hidden" id="dealModal">
+    <div class="modal">
+      <div class="modal-head"><h3>+ Opportunité Commerciale</h3><button type="button" class="btn btn-light btn-sm" onclick="$('dealModal').classList.add('hidden')">✕</button></div>
+      <form id="dealForm">
+        <div class="field"><label>Titre *</label><input id="dlTitle" class="input" required placeholder="Ex: Contrat nettoyage annuel" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Client / Prospect</label><input id="dlCName" class="input" required /></div>
+          <div class="field"><label>WhatsApp client</label><input id="dlCPhone" class="input" placeholder="+228..." /></div>
+          <div class="field"><label>Pôle de service</label><select id="dlPole" class="select"><option>Livraison</option><option>Location</option><option>Vente</option><option>Intermédiaire</option><option>Infographie</option><option>Décoration</option><option>Restauration</option><option>Entretien</option></select></div>
+          <div class="field"><label>Montant estimé (FCFA)</label><input id="dlAmt" class="input" type="number" min="0" value="50000" /></div>
+          <div class="field"><label>Étape</label><select id="dlStage" class="select"><option value="nouveau">Nouveau</option><option value="contacte">Contacté</option><option value="devis">Devis envoyé</option><option value="negociation">Négociation</option><option value="gagne">Gagné</option></select></div>
+          <div class="field"><label>Prochaine action</label><input id="dlNext" class="input" placeholder="Ex: Rappeler demain" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">✅ Ajouter au Pipeline</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL NOUVEAU DEVIS -->
+  <div class="modal-bg hidden" id="quoteModal">
+    <div class="modal modal-wide">
+      <div class="modal-head"><h3>📄 Nouveau Devis Officiel</h3><button type="button" class="btn btn-light btn-sm" onclick="$('quoteModal').classList.add('hidden')">✕</button></div>
+      <form id="quoteForm">
+        <div class="grid-2">
+          <div class="field"><label>Client / Entreprise *</label><input id="qtClient" class="input" required /></div>
+          <div class="field"><label>Téléphone WhatsApp</label><input id="qtPhone" class="input" placeholder="+228..." /></div>
+          <div class="field"><label>Email client</label><input id="qtEmail" class="input" type="email" /></div>
+          <div class="field"><label>Pôle de service</label><select id="qtPole" class="select"><option>Livraison</option><option>Location</option><option>Vente</option><option>Intermédiaire</option><option>Infographie</option><option>Décoration</option><option>Restauration</option><option>Entretien</option></select></div>
+          <div class="field"><label>Remise (FCFA)</label><input id="qtDisc" class="input" type="number" min="0" value="0" /></div>
+          <div class="field"><label>Code Apporteur (optionnel)</label><input id="qtRef" class="input" placeholder="ex: koffi ou amb-nadia" /></div>
+        </div>
+        <div id="qtLinesWrap">
+          <div class="grid-3 qt-line" style="margin-bottom:6px;grid-template-columns:2fr 70px 130px;">
+            <input class="input qt-lbl" placeholder="Prestation / désignation *" required />
+            <input class="input qt-qty" type="number" min="1" value="1" />
+            <input class="input qt-price" type="number" min="0" placeholder="Prix unit." required />
+          </div>
+        </div>
+        <button type="button" class="btn btn-light btn-sm" style="margin-bottom:10px;" onclick="addQuoteLine()">+ Ajouter une ligne</button>
+        <div class="field"><label>Conditions / Notes</label><textarea id="qtNotes" rows="2" placeholder="Validité 15 jours, modalités de paiement…"></textarea></div>
+        <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;padding:11px;">📄 Générer le Devis &amp; Lien d'acceptation</button>
       </form>
     </div>
   </div>

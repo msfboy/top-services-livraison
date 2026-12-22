@@ -151,3 +151,51 @@ tr.sla-row { background: #fef2f2; }
   .sidebar, .topbar, .no-print { display: none !important; }
   body { background: #fff; }
 }
+
+/* Suite 360° Extensions */
+.nav-section-lbl {
+  font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em;
+  color: #f6b6a3; opacity: .82; padding: 10px 10px 4px; margin-top: 4px;
+}
+.sidebar { width: 256px; overflow-y: auto; max-height: 100vh; position: sticky; top: 0; }
+.nav-btn { padding: 8.5px 11px; font-size: 12.8px; margin-bottom: 2px; }
+
+.channel-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ch-pill {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+  background: #f8fafc; color: var(--navy); font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.ch-pill.active { background: var(--navy-2); color: #fff; border-color: var(--navy-2); }
+.b-wa { background: #dcfce7; color: #166534; }
+.b-em { background: #dbeafe; color: #1e40af; }
+
+/* Kanban Pipeline */
+.kanban-grid { display: grid; grid-template-columns: repeat(5, minmax(220px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
+.kanban-col { background: #f3eef6; border: 1px solid var(--border); border-radius: 12px; padding: 10px; min-height: 220px; }
+.kanban-head { font-size: 12px; font-weight: 800; color: var(--navy); display: flex; justify-content: space-between; margin-bottom: 8px; padding: 0 2px; }
+.deal-card {
+  background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+  margin-bottom: 8px; box-shadow: 0 2px 8px rgba(46,8,56,0.05); font-size: 12.5px;
+}
+.deal-amt { font-size: 14px; font-weight: 800; color: var(--amber); margin: 4px 0; }
+
+/* Progress & AI Copilot */
+.progress-track { height: 11px; background: #eadff0; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+.progress-fill { height: 100%; background: linear-gradient(90deg, var(--navy-2), var(--amber)); border-radius: 999px; transition: width .25s ease; }
+.ai-box { background: #faf7fc; border: 1px solid var(--border); border-radius: 12px; padding: 14px; max-height: 360px; overflow-y: auto; margin-bottom: 12px; }
+.ai-msg { padding: 10px 12px; border-radius: 10px; margin-bottom: 8px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.ai-msg.user { background: var(--navy-2); color: #fff; margin-left: 16%; }
+.ai-msg.bot { background: #fff; border: 1px solid var(--border); color: var(--text); margin-right: 6%; }
+.tpl-chip { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--navy-2); }
+.tpl-chip:hover { background: #f3e8ff; }
+
+.modal-wide { max-width: 780px; }
+.note-item { background: #f8fafc; border-left: 3px solid var(--navy-2); padding: 8px 10px; border-radius: 6px; margin-bottom: 6px; font-size: 12.5px; }
+.sop-card { background: #faf7fc; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.sop-pre { white-space: pre-wrap; font-size: 12.5px; line-height: 1.5; color: #3a2b42; margin: 6px 0 0; font-family: inherit; }
+
+@media (max-width: 860px) {
+  .sidebar { max-height: none; position: static; }
+  .nav-section-lbl { display: none; }
+  .kanban-grid { grid-template-columns: repeat(2, minmax(220px, 1fr)); }
+}

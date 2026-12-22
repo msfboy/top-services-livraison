@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Votre Avis — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { min-height: 100vh; display: grid; place-items: center; background: linear-gradient(135deg, #2e0838 0%, #4a1259 60%, #e84c22 100%); padding: 20px; }
+    .box { width: 100%; max-width: 480px; background: #fff; border-radius: 20px; padding: 28px; box-shadow: 0 24px 64px rgba(0,0,0,0.3); border-top: 5px solid #e84c22; }
+    .stars { display: flex; justify-content: center; gap: 10px; margin: 12px 0 16px; }
+    .star-btn { font-size: 36px; background: none; border: 0; cursor: pointer; color: #cbd5e1; transition: transform .1s ease; }
+    .star-btn.on { color: #f59e0b; transform: scale(1.1); }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="text-align:center;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:64px;margin:0 auto 6px;display:block;" />
+      <h2 style="color:var(--navy);">⭐ Votre avis compte !</h2>
+      <div class="muted">Aidez-nous à maintenir l'excellence chez {{ settings.company_name }}</div>
+    </div>
+
+    <div id="revOk" class="hidden" style="margin-top:16px;background:#ecfdf5;border:1px solid #86efac;color:#065f46;padding:16px;border-radius:12px;text-align:center;font-weight:700;"></div>
+
+    <form id="revForm" style="margin-top:14px;">
+      <div class="stars" id="starsRow">
+        <button type="button" class="star-btn on" data-v="1">★</button>
+        <button type="button" class="star-btn on" data-v="2">★</button>
+        <button type="button" class="star-btn on" data-v="3">★</button>
+        <button type="button" class="star-btn on" data-v="4">★</button>
+        <button type="button" class="star-btn on" data-v="5">★</button>
+      </div>
+      <input type="hidden" id="revStars" value="5" />
+      <div class="field"><label>Votre nom *</label><input id="revName" class="input" required placeholder="Prénom & Nom" /></div>
+      <div class="grid-2">
+        <div class="field"><label>Téléphone (optionnel)</label><input id="revPhone" class="input" placeholder="+228..." /></div>
+        <div class="field">
+          <label>Service utilisé</label>
+          <select id="revPole" class="select">
+            {% for item in catalog %}
+              <option value="{{ item.category }}">{{ item.category }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Votre commentaire</label><textarea id="revCom" rows="3" placeholder="Qu'avez-vous apprécié ? Comment nous améliorer ?"></textarea></div>
+      <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;">🙏 Envoyer mon avis</button>
+    </form>
+
+    <div style="text-align:center;margin-top:14px;font-size:12.5px;">
+      <a href="/catalogue" style="color:var(--teal);font-weight:700;">← Retour au catalogue</a>
+    </div>
+  </div>
+
+  <script>
+    const btns = document.querySelectorAll(".star-btn");
+    btns.forEach((b) => {
+      b.addEventListener("click", () => {
+        const v = Number(b.dataset.v);
+        document.getElementById("revStars").value = v;
+        btns.forEach((x) => x.classList.toggle("on", Number(x.dataset.v) <= v));
+      });
+    });
+    document.getElementById("revForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/public/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: document.getElementById("revName").value.trim(),
+          client_phone: document.getElementById("revPhone").value.trim(),
+          service_pole: document.getElementById("revPole").value,
+          rating: Number(document.getElementById("revStars").value),
+          comment: document.getElementById("revCom").value.trim(),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) { alert(d.error || "Erreur"); return; }
+      const box = document.getElementById("revOk");
+      box.textContent = d.is_alert
+        ? "Merci pour votre retour sincère. La direction TOP SERVICES va rapidement vous recontacter pour résoudre ce point."
+        : "🎉 Merci infiniment pour votre note de " + d.rating + "/5 ! À très bientôt chez TOP SERVICES.";
+      box.classList.remove("hidden");
+      document.getElementById("revForm").classList.add("hidden");
+    });
+  </script>
+</body>
+</html>

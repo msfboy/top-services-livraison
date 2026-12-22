@@ -26,6 +26,10 @@ from flask import (
 from werkzeug.utils import secure_filename
 
 import db
+import crm_hub
+import catalog_quotes_hub
+import campaigns_hub
+import team_autonomy_hub
 
 ALLOWED_IMAGE_EXT = {"png", "jpg", "jpeg", "webp"}
 
@@ -65,7 +69,11 @@ def _verify_csrf() -> bool:
 @app.before_request
 def security_guard() -> Any:
     path = request.path or "/"
-    if path.startswith(("/static/", "/healthz", "/commander", "/suivi/", "/marchand/", "/recu/", "/api/public/", "/uploads/pod/")):
+    if path.startswith((
+        "/static/", "/healthz", "/commander", "/suivi/", "/marchand/", "/recu/",
+        "/catalogue", "/devis/", "/rdv", "/avis", "/p/", "/rapport-equipe",
+        "/api/public/", "/uploads/pod/",
+    )):
         return None
     if path in ("/login", "/logout"):
         return None
@@ -124,7 +132,7 @@ def roles_required(*roles: str) -> Callable:
 
 @app.route("/healthz", methods=["GET"])
 def healthz():
-    return jsonify({"ok": True, "service": "livraison-360", "version": "1.0-phase1"})
+    return jsonify({"ok": True, "service": "livraison-360", "version": "2.0-suite-360"})
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -525,6 +533,504 @@ def api_create_user():
     return jsonify(res), 201
 
 
+# ==============================================================================
+# PAGES PUBLIQUES & COCKPIT DIRECTION (SUITE 360°)
+# ==============================================================================
+
+
+@app.route("/catalogue", methods=["GET"])
+def public_catalog_page():
+    return render_template(
+        "catalog_public.html",
+        settings=db.get_settings(),
+        catalog=catalog_quotes_hub.list_catalog(active_only=True),
+        ref_slug=(request.args.get("ref") or "").strip(),
+    )
+
+
+@app.route("/devis/<quote_code>", methods=["GET"])
+def public_quote_page(quote_code: str):
+    quote = catalog_quotes_hub.get_quote_by_code(quote_code)
+    if not quote:
+        return "Devis introuvable.", 404
+    return render_template("quote_public.html", settings=db.get_settings(), quote=quote)
+
+
+@app.route("/rdv", methods=["GET"])
+def public_booking_page():
+    return render_template(
+        "booking_public.html",
+        settings=db.get_settings(),
+        catalog=catalog_quotes_hub.list_catalog(active_only=True),
+        ref_slug=(request.args.get("ref") or "").strip(),
+        today=db.today_str(),
+    )
+
+
+@app.route("/avis", methods=["GET"])
+def public_nps_page():
+    return render_template(
+        "nps_public.html",
+        settings=db.get_settings(),
+        catalog=catalog_quotes_hub.list_catalog(active_only=True),
+    )
+
+
+@app.route("/p/<slug>", methods=["GET"])
+def public_ambassador_page(slug: str):
+    data = team_autonomy_hub.get_ambassador_public_page(slug)
+    if not data:
+        return "Page partenaire introuvable.", 404
+    return render_template("ambassador_portal.html", settings=db.get_settings(), **data)
+
+
+@app.route("/rapport-equipe", methods=["GET"])
+def public_team_report_page():
+    return render_template(
+        "team_daily_report.html",
+        settings=db.get_settings(),
+        users=db.list_users(),
+        today=db.today_str(),
+    )
+
+
+@app.route("/war-room", methods=["GET"])
+@roles_required("patron", "secretaire")
+def war_room_page():
+    return render_template(
+        "war_room.html",
+        settings=db.get_settings(),
+        user=_current_user(),
+        snap=team_autonomy_hub.build_war_room_snapshot(),
+    )
+
+
+# ==============================================================================
+# API PUBLIQUES (SUITE 360°)
+# ==============================================================================
+
+
+@app.route("/api/public/service-request", methods=["POST"])
+def api_public_service_request():
+    data = request.get_json(force=True, silent=True) or {}
+    res = catalog_quotes_hub.create_public_service_request(data)
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res), 201
+
+
+@app.route("/api/public/quotes/<quote_code>/accept", methods=["POST"])
+def api_public_accept_quote(quote_code: str):
+    data = request.get_json(force=True, silent=True) or {}
+    res = catalog_quotes_hub.accept_quote_public(quote_code, data.get("client_note") or "")
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/public/bookings", methods=["POST"])
+def api_public_create_booking():
+    data = request.get_json(force=True, silent=True) or {}
+    res = catalog_quotes_hub.create_booking(data, actor_label="public")
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res), 201
+
+
+@app.route("/api/public/reviews", methods=["POST"])
+def api_public_create_review():
+    data = request.get_json(force=True, silent=True) or {}
+    res = team_autonomy_hub.create_service_review(data)
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res), 201
+
+
+@app.route("/api/public/team-report", methods=["POST"])
+def api_public_team_report():
+    data = request.get_json(force=True, silent=True) or {}
+    res = team_autonomy_hub.submit_daily_report(data)
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res), 201
+
+
+# ==============================================================================
+# API CRM CONTACTS & PIPELINE KANBAN
+# ==============================================================================
+
+
+@app.route("/api/crm/contacts", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_crm_contacts():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = crm_hub.create_or_update_contact(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify(crm_hub.list_contacts(
+        channel=request.args.get("channel") or "",
+        segment=request.args.get("segment") or "",
+        tag=request.args.get("tag") or "",
+        search=request.args.get("q") or "",
+    ))
+
+
+@app.route("/api/crm/contacts/sync", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_crm_contacts_sync():
+    return jsonify(crm_hub.sync_contacts_from_orders_and_merchants(_current_user()))
+
+
+@app.route("/api/crm/contacts/import-csv", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_crm_contacts_import_csv():
+    data = request.get_json(force=True, silent=True) or {}
+    res = crm_hub.import_contacts_csv(data.get("csv_text") or "", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/crm/contacts/<int:cid>", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_crm_contact_360(cid: int):
+    res = crm_hub.get_contact_360(cid)
+    if not res:
+        return jsonify({"ok": False, "error": "Contact introuvable."}), 404
+    return jsonify(res)
+
+
+@app.route("/api/crm/contacts/<int:cid>/notes", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_crm_contact_note(cid: int):
+    data = request.get_json(force=True, silent=True) or {}
+    res = crm_hub.add_contact_note(cid, data.get("body") or "", data.get("channel") or "note", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res), 201
+
+
+@app.route("/api/export/contacts.xlsx", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_export_contacts_xlsx():
+    ch = request.args.get("channel") or ""
+    data = crm_hub.list_contacts(channel=ch, limit=5000)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Contacts"
+    ws.append(["Nom Complet", "Entreprise", "WhatsApp / Tél", "Email", "Segment", "Tags", "Quartier", "Score", "Source"])
+    for c in data["items"]:
+        ws.append([
+            c["full_name"], c.get("company") or "", c.get("phone") or "", c.get("email") or "",
+            c.get("segment") or "", c.get("tags") or "", c.get("district") or "",
+            c.get("relationship_score") or 0, c.get("source") or "",
+        ])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    suffix = f"_{ch}" if ch else ""
+    return send_file(
+        buf,
+        as_attachment=True,
+        download_name=f"contacts_topservices{suffix}_{db.today_str()}.xlsx",
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+@app.route("/api/deals", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_deals():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = crm_hub.create_deal(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify(crm_hub.list_deals(stage=request.args.get("stage") or "", search=request.args.get("q") or ""))
+
+
+@app.route("/api/deals/<int:did>/stage", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_deal_stage(did: int):
+    data = request.get_json(force=True, silent=True) or {}
+    res = crm_hub.move_deal_stage(did, data.get("stage") or "", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+# ==============================================================================
+# API CATALOGUE, DEVIS & RDV
+# ==============================================================================
+
+
+@app.route("/api/catalog", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_catalog():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = catalog_quotes_hub.save_catalog_item(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": catalog_quotes_hub.list_catalog(active_only=False)})
+
+
+@app.route("/api/catalog/<int:iid>/toggle", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_catalog_toggle(iid: int):
+    res = catalog_quotes_hub.toggle_catalog_item(iid, _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/quotes", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_quotes():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = catalog_quotes_hub.create_quote(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": catalog_quotes_hub.list_quotes(status=request.args.get("status") or "")})
+
+
+@app.route("/api/quotes/<int:qid>/status", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_quote_status(qid: int):
+    data = request.get_json(force=True, silent=True) or {}
+    res = catalog_quotes_hub.update_quote_status(qid, data.get("status") or "", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/bookings", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_bookings():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = catalog_quotes_hub.create_booking(data, actor_label=_current_user()["username"])
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": catalog_quotes_hub.list_bookings(status=request.args.get("status") or "")})
+
+
+@app.route("/api/bookings/<int:bid>/status", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_booking_status(bid: int):
+    data = request.get_json(force=True, silent=True) or {}
+    res = catalog_quotes_hub.update_booking_status(bid, data.get("status") or "", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+# ==============================================================================
+# API CAMPAGNES WA / EMAIL & RELANCES AUTO
+# ==============================================================================
+
+
+@app.route("/api/campaigns/templates", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_campaign_templates():
+    return jsonify({"items": campaigns_hub.list_templates()})
+
+
+@app.route("/api/campaigns/preview", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_campaign_preview():
+    return jsonify(campaigns_hub.preview_audience(
+        channel=request.args.get("channel") or "whatsapp",
+        segment=request.args.get("segment") or "",
+        tag=request.args.get("tag") or "",
+        body=request.args.get("body") or "",
+    ))
+
+
+@app.route("/api/campaigns", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_campaigns():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = campaigns_hub.create_campaign(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": campaigns_hub.list_campaigns()})
+
+
+@app.route("/api/campaigns/<int:cid>", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_campaign_detail(cid: int):
+    res = campaigns_hub.get_campaign_detail(cid)
+    if not res.get("ok"):
+        return jsonify(res), 404
+    return jsonify(res)
+
+
+@app.route("/api/campaigns/logs/<int:lid>/sent", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_campaign_log_sent(lid: int):
+    res = campaigns_hub.mark_log_sent(lid, _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/campaigns/test-email", methods=["POST"])
+@roles_required("patron")
+def api_campaign_test_email():
+    data = request.get_json(force=True, silent=True) or {}
+    res = campaigns_hub.test_smtp_email(data.get("to_email") or "", _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/followups", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_followups():
+    return jsonify({"items": campaigns_hub.get_smart_followups()})
+
+
+# ==============================================================================
+# API ÉQUIPE, SOPS, AMBASSADEURS, AVIS, WAR ROOM, IA & SETTINGS
+# ==============================================================================
+
+
+@app.route("/api/team/tasks", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_team_tasks():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = team_autonomy_hub.create_task(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": team_autonomy_hub.list_tasks(
+        task_date=request.args.get("date") or "",
+        assignee=request.args.get("assignee") or "",
+    )})
+
+
+@app.route("/api/team/tasks/<int:tid>/toggle", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_team_task_toggle(tid: int):
+    res = team_autonomy_hub.toggle_task(tid, _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/team/brief/<username>", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_team_brief(username: str):
+    kind = (request.args.get("kind") or "morning").lower()
+    base = request.host_url.rstrip("/")
+    if kind == "evening":
+        res = team_autonomy_hub.build_evening_reminder_whatsapp(username, base)
+    else:
+        res = team_autonomy_hub.build_morning_whatsapp_brief(username, base)
+    if not res.get("ok"):
+        return jsonify(res), 404
+    return jsonify(res)
+
+
+@app.route("/api/team/reports", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_team_reports():
+    return jsonify({"items": team_autonomy_hub.list_daily_reports()})
+
+
+@app.route("/api/sops", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_sops():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = team_autonomy_hub.save_sop(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": team_autonomy_hub.list_sops()})
+
+
+@app.route("/api/ambassadors", methods=["GET", "POST"])
+@roles_required("patron", "secretaire")
+def api_ambassadors():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = team_autonomy_hub.create_ambassador(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    return jsonify({"items": team_autonomy_hub.list_ambassadors_summary()})
+
+
+@app.route("/api/commissions", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_commissions():
+    return jsonify({"items": team_autonomy_hub.list_commissions()})
+
+
+@app.route("/api/commissions/<int:cid>/pay", methods=["POST"])
+@roles_required("patron")
+def api_commission_pay(cid: int):
+    res = team_autonomy_hub.mark_commission_paid(cid, _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/reviews", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_reviews():
+    return jsonify(team_autonomy_hub.list_reviews_and_nps())
+
+
+@app.route("/api/pilotage/war-room", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_war_room():
+    return jsonify(team_autonomy_hub.build_war_room_snapshot())
+
+
+@app.route("/api/pilotage/goals", methods=["POST"])
+@roles_required("patron")
+def api_pilotage_goals():
+    data = request.get_json(force=True, silent=True) or {}
+    return jsonify({"ok": True, "goal": team_autonomy_hub.get_or_set_monthly_goal(data, _current_user())})
+
+
+@app.route("/api/ai/ask", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_ai_ask():
+    data = request.get_json(force=True, silent=True) or {}
+    return jsonify(team_autonomy_hub.ask_ai_assistant(data.get("question") or ""))
+
+
+@app.route("/api/settings", methods=["GET", "POST"])
+@roles_required("patron")
+def api_settings():
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = db.update_settings(data, _current_user())
+        if not res.get("ok"):
+            return jsonify(res), 400
+        cfg = dict(res["settings"])
+        if cfg.get("smtp_password"):
+            cfg["smtp_password"] = "********"
+        return jsonify({"ok": True, "settings": cfg})
+    cfg = dict(db.get_settings())
+    if cfg.get("smtp_password"):
+        cfg["smtp_password"] = "********"
+    return jsonify({"ok": True, "settings": cfg})
+
+
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT") or 5060)
+    port = int(os.environ.get("PORT") or 5080)
     app.run(host="127.0.0.1", port=port, debug=False)

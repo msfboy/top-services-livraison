@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>War Room Direction — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Inter', sans-serif; background: radial-gradient(circle at top right, #4a1259 0%, #1c0524 55%, #0e0213 100%); color: #fff; min-height: 100vh; padding: 20px 24px 40px; }
+    h1, h2, h3 { font-family: 'Plus Jakarta Sans', sans-serif; margin: 0; }
+    .top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.12); padding-bottom: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .tile { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 18px; backdrop-filter: blur(8px); }
+    .lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #f6b6a3; font-weight: 700; }
+    .val { font-size: 28px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .sub { font-size: 12px; color: #d6c5de; margin-top: 4px; }
+    .track { height: 10px; background: rgba(255,255,255,0.14); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+    .fill { height: 100%; background: linear-gradient(90deg, #e84c22, #f59e0b); border-radius: 999px; }
+    .btn { background: #e84c22; color: #fff; padding: 9px 14px; border-radius: 9px; text-decoration: none; font-weight: 700; font-size: 13px; border: 0; cursor: pointer; }
+    .two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    th { color: #f6b6a3; font-size: 11px; text-transform: uppercase; }
+    @media (max-width: 820px) { .two { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div style="display:flex;align-items:center;gap:14px;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:50px;background:#fff;padding:4px 8px;border-radius:10px;" />
+      <div>
+        <h1>🖥️ War Room Direction — {{ settings.company_name }}</h1>
+        <div class="sub">Cockpit Temps Réel · Auto-actualisation 30s · <span id="wrClock">{{ snap.updated_at }}</span></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a href="/" class="btn" style="background:rgba(255,255,255,0.14);">← Retour Tour de Contrôle</a>
+      <button type="button" class="btn" onclick="refreshWR()">🔄 Rafraîchir</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="tile"><div class="lbl">💰 CA Total Consolidé</div><div class="val" id="wrRev">{{ "{:,.0f}".format(snap.revenue.total)|replace(",", " ") }} F</div><div class="sub" id="wrRevSub">Livraisons + Devis acceptés</div></div>
+    <div class="tile"><div class="lbl">🎯 Objectif Mensuel</div><div class="val" id="wrGoalPct">{{ snap.goal.revenue_pct }} %</div><div class="track"><div class="fill" id="wrGoalBar" style="width:{{ snap.goal.revenue_pct }}%;"></div></div><div class="sub" id="wrGoalSub">Cible : {{ "{:,.0f}".format(snap.goal.revenue_target)|replace(",", " ") }} F</div></div>
+    <div class="tile"><div class="lbl">🛡️ Score d'Autonomie</div><div class="val" id="wrAut" style="color:#4ade80;">{{ snap.autonomy.score }}/100</div><div class="sub" id="wrAutSub">{{ snap.autonomy.sops_count }} SOPs · PIN {{ snap.autonomy.pin_rate }}%</div></div>
+    <div class="tile"><div class="lbl">📈 Pipeline Pondéré</div><div class="val" id="wrPipe">{{ "{:,.0f}".format(snap.pipeline_weighted)|replace(",", " ") }} F</div><div class="sub" id="wrPipeSub">{{ snap.pending_quotes_count }} devis en attente</div></div>
+    <div class="tile"><div class="lbl">⭐ Satisfaction NPS</div><div class="val" id="wrNps" style="color:#fbbf24;">{{ snap.nps.nps }}</div><div class="sub" id="wrNpsSub">Moy. ★ {{ snap.nps.avg_rating }}/5 ({{ snap.nps.count }} avis)</div></div>
+    <div class="tile"><div class="lbl">🔒 Caisse COD Due</div><div class="val" id="wrCod" style="color:#fb923c;">{{ "{:,.0f}".format(snap.delivery_kpis.total_driver_cash_due)|replace(",", " ") }} F</div><div class="sub" id="wrSuccessSub">Succès livraisons : {{ snap.delivery_kpis.success_rate }} %</div></div>
+  </div>
+
+  <div class="two">
+    <div class="tile">
+      <h3 style="margin-bottom:12px;">🛵 Performance Flotte &amp; Caisse COD</h3>
+      <table>
+        <thead><tr><th>Livreur</th><th>Statut</th><th>Livrées</th><th>En cours</th><th>Cash dû</th><th>Commission</th></tr></thead>
+        <tbody id="wrDrivers">
+          {% for d in snap.drivers_cash %}
+          <tr>
+            <td><strong>{{ d.display_name }}</strong><div class="sub">{{ d.bike_plate }}</div></td>
+            <td>{{ d.shift_status }}</td>
+            <td>{{ d.delivered_today }}</td>
+            <td>{{ d.active_orders }}</td>
+            <td style="color:#fb923c;font-weight:700;">{{ "{:,.0f}".format(d.total_expected)|replace(",", " ") }} F</td>
+            <td style="color:#4ade80;font-weight:700;">{{ "{:,.0f}".format(d.commission_earned)|replace(",", " ") }} F</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="tile">
+      <h3 style="margin-bottom:12px;">🚨 Alertes &amp; Points d'Attention</h3>
+      <div id="wrAlerts">
+        {% if snap.open_rating_alerts %}
+          {% for a in snap.open_rating_alerts %}
+            <div style="background:rgba(220,38,38,0.2);border:1px solid rgba(248,113,113,0.4);padding:10px 12px;border-radius:10px;margin-bottom:8px;">
+              <strong>{{ a.tracking_code }} · {{ a.rating_stars }}★</strong>
+              <div class="sub">{{ a.recipient_name }} — {{ a.rating_comment }}</div>
+            </div>
+          {% endfor %}
+        {% else %}
+          <div style="color:#4ade80;font-weight:700;padding:12px;">✅ Aucune alerte qualité ouverte. L'entreprise tourne sereinement.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fmt = (n) => Math.round(Number(n || 0)).toLocaleString("fr-FR") + " F";
+    async function refreshWR() {
+      try {
+        const res = await fetch("/api/pilotage/war-room");
+        if (!res.ok) return;
+        const s = await res.json();
+        document.getElementById("wrClock").textContent = s.updated_at.replace("T", " ");
+        document.getElementById("wrRev").textContent = fmt(s.revenue.total);
+        document.getElementById("wrRevSub").textContent = `Livraisons ${fmt(s.revenue.delivery_fees)} + Devis ${fmt(s.revenue.services_quotes)}`;
+        document.getElementById("wrGoalPct").textContent = s.goal.revenue_pct + " %";
+        document.getElementById("wrGoalBar").style.width = s.goal.revenue_pct + "%";
+        document.getElementById("wrGoalSub").textContent = "Cible : " + fmt(s.goal.revenue_target);
+        document.getElementById("wrAut").textContent = s.autonomy.score + "/100";
+        document.getElementById("wrAutSub").textContent = `${s.autonomy.sops_count} SOPs · PIN ${s.autonomy.pin_rate}% · Tâches ${s.autonomy.tasks_done}/${s.autonomy.tasks_total}`;
+        document.getElementById("wrPipe").textContent = fmt(s.pipeline_weighted);
+        document.getElementById("wrPipeSub").textContent = `${s.pending_quotes_count} devis · ${s.pending_bookings_count} RDV en attente`;
+        document.getElementById("wrNps").textContent = String(s.nps.nps);
+        document.getElementById("wrNpsSub").textContent = `Moy. ★ ${s.nps.avg_rating}/5 (${s.nps.count} avis)`;
+        document.getElementById("wrCod").textContent = fmt(s.delivery_kpis.total_driver_cash_due);
+        document.getElementById("wrSuccessSub").textContent = `Succès livraisons : ${s.delivery_kpis.success_rate} %`;
+      } catch (e) {}
+    }
+    setInterval(refreshWR, 30000);
+  </script>
+</body>
+</html>

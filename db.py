@@ -35,6 +35,11 @@ DEFAULT_SETTINGS: Dict[str, str] = {
     "currency": "FCFA",
     "auto_approve_expense_limit": "5000",
     "default_driver_commission_pct": "25",
+    "smtp_host": "smtp.gmail.com",
+    "smtp_port": "587",
+    "smtp_email": "",
+    "smtp_password": "",
+    "smtp_from_name": "TOP SERVICES",
 }
 
 DEFAULT_ZONES: List[tuple] = [
@@ -283,6 +288,16 @@ def init_db() -> None:
 
     seed_demo_data()
 
+    # Initialize integrated TOP SERVICES 360° modules
+    import crm_hub
+    import catalog_quotes_hub
+    import campaigns_hub
+    import team_autonomy_hub
+
+    for mod in (crm_hub, catalog_quotes_hub, campaigns_hub, team_autonomy_hub):
+        mod.init_schema()
+        mod.seed_demo()
+
 
 def log_audit(actor_username: str, actor_role: str, action: str, details: str = "") -> None:
     with get_conn() as conn:
@@ -395,6 +410,28 @@ def get_settings() -> Dict[str, str]:
     for r in rows:
         out[r["key"]] = r["value"]
     return out
+
+
+def update_settings(patch: Dict[str, Any], actor: Dict[str, Any]) -> Dict[str, Any]:
+    allowed = {
+        "company_name", "company_tagline", "company_phone", "company_email",
+        "boss_whatsapp", "auto_approve_expense_limit", "default_driver_commission_pct",
+        "smtp_host", "smtp_port", "smtp_email", "smtp_password", "smtp_from_name",
+    }
+    clean: Dict[str, str] = {}
+    for k, v in (patch or {}).items():
+        if k in allowed and v is not None:
+            # Don't wipe password if masked placeholder sent
+            if k == "smtp_password" and str(v).strip() == "********":
+                continue
+            clean[k] = str(v).strip()
+    if not clean:
+        return {"ok": False, "error": "Aucun paramètre valide à mettre à jour."}
+    with get_conn() as conn:
+        for k, v in clean.items():
+            conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (k, v))
+    log_audit(actor["username"], actor["role"], "settings_update", f"Clés modifiées : {', '.join(sorted(clean.keys()))}")
+    return {"ok": True, "settings": get_settings()}
 
 
 def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:

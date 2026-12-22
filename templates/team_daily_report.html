@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rapport du Soir Équipe — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { min-height: 100vh; background: linear-gradient(160deg, #2e0838 0%, #4a1259 38%, #f7f4f9 38%); padding: 22px 14px; }
+    .box { max-width: 540px; margin: 0 auto; background: #fff; border-radius: 20px; padding: 26px; box-shadow: 0 22px 54px rgba(46,8,56,0.16); border-top: 5px solid #e84c22; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="text-align:center;margin-bottom:16px;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:60px;margin:0 auto 6px;display:block;" />
+      <h2 style="color:var(--navy);">📝 Rapport d'Activité du Soir</h2>
+      <div class="muted">{{ today }} · Envoyé directement à la Direction {{ settings.company_name }}</div>
+    </div>
+
+    <div id="repOk" class="hidden" style="background:#ecfdf5;border:1px solid #86efac;color:#065f46;padding:16px;border-radius:12px;text-align:center;font-weight:700;"></div>
+
+    <form id="repForm">
+      <div class="field">
+        <label>Votre nom *</label>
+        <select id="rpUser" class="select">
+          {% for u in users %}
+            <option value="{{ u.username }}">{{ u.display_name }} ({{ u.role }})</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field"><label>Qu'avez-vous accompli aujourd'hui ? *</label><textarea id="rpDone" rows="3" required placeholder="Ex: 8 colis livrés, 3 prospects relancés, 2 devis envoyés…"></textarea></div>
+      <div class="grid-2">
+        <div class="field"><label>Nb livraisons / ventes</label><input id="rpCnt" class="input" type="number" min="0" value="0" /></div>
+        <div class="field">
+          <label>Ambiance / Journée</label>
+          <select id="rpMood" class="select">
+            <option value="excellent">🚀 Excellente</option>
+            <option value="bien" selected>🙂 Bonne</option>
+            <option value="chargee">😅 Chargée</option>
+            <option value="difficile">⚠️ Difficile</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Blocages ou incidents signalés</label><textarea id="rpBlock" rows="2" placeholder="Optionnel (trafic, client absent, besoin matériel…)"></textarea></div>
+      <div class="field"><label>Priorités pour demain</label><textarea id="rpNext" rows="2" placeholder="Ex: Relancer Boutique X à 09h"></textarea></div>
+      <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;padding:12px;font-size:14.5px;">✅ Transmettre mon Rapport du Soir</button>
+    </form>
+  </div>
+
+  <script>
+    document.getElementById("repForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/public/team-report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("rpUser").value,
+          done_summary: document.getElementById("rpDone").value.trim(),
+          deliveries_or_sales: Number(document.getElementById("rpCnt").value || 0),
+          mood: document.getElementById("rpMood").value,
+          blockers: document.getElementById("rpBlock").value.trim(),
+          plan_tomorrow: document.getElementById("rpNext").value.trim(),
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) { alert(d.error || "Erreur"); return; }
+      const box = document.getElementById("repOk");
+      box.textContent = "✅ Rapport enregistré et transmis au tableau de bord Patron ! Bonne soirée et merci.";
+      box.classList.remove("hidden");
+      document.getElementById("repForm").classList.add("hidden");
+    });
+  </script>
+</body>
+</html>

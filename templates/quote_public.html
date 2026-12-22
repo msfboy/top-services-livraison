@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Devis {{ quote.quote_code }} — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { padding: 24px 14px; background: var(--bg); }
+    .doc { max-width: 800px; margin: 0 auto; background: #fff; border-radius: 16px; border: 1px solid var(--border); padding: 32px; box-shadow: 0 12px 36px rgba(46,8,56,0.08); border-top: 6px solid #e84c22; }
+    .doc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; border-bottom: 2px solid #f1ebf4; padding-bottom: 18px; margin-bottom: 20px; }
+    .tot-box { margin-left: auto; max-width: 300px; background: #faf6fc; border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-top: 16px; }
+    .tot-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13.5px; }
+    .tot-grand { font-size: 20px; font-weight: 800; color: var(--navy); border-top: 2px solid var(--border); padding-top: 8px; margin-top: 6px; }
+    @media print { body { padding: 0; background: #fff; } .doc { box-shadow: none; border: 0; } }
+  </style>
+</head>
+<body>
+  <div class="doc">
+    <div class="doc-top">
+      <div>
+        <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:64px;width:auto;margin-bottom:8px;" />
+        <div style="font-weight:700;color:var(--navy);">{{ settings.company_name }}</div>
+        <div class="muted">{{ settings.company_tagline }}</div>
+        <div class="muted">📞 {{ settings.company_phone }} · ✉️ {{ settings.company_email }}</div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px;text-transform:uppercase;color:var(--muted);font-weight:700;">Devis Officiel</div>
+        <h2 style="color:var(--navy-2);font-size:24px;">{{ quote.quote_code }}</h2>
+        <div class="muted">Émis le {{ quote.created_at[:10] }} · Valable jusqu'au {{ quote.valid_until or '—' }}</div>
+        <div style="margin-top:8px;">
+          <span class="badge {% if quote.status == 'accepte' %}b-ok{% elif quote.status == 'refuse' %}b-bad{% else %}b-warn{% endif %}" id="qStatusBadge">
+            {% if quote.status == 'accepte' %}✅ Accepté en ligne{% elif quote.status == 'refuse' %}Refusé{% else %}⏳ En attente de validation{% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:#f8f5fa;border-radius:12px;padding:14px 16px;margin-bottom:18px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+      <div>
+        <div class="muted">Client / Entreprise</div>
+        <strong style="font-size:15px;">{{ quote.client_name }}</strong>
+        <div class="muted">{{ quote.client_phone }} {% if quote.client_email %}· {{ quote.client_email }}{% endif %}</div>
+      </div>
+      <div>
+        <div class="muted">Pôle de service</div>
+        <strong>{{ quote.service_pole }}</strong>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Désignation</th><th style="text-align:right;">Qté</th><th style="text-align:right;">Prix Unit.</th><th style="text-align:right;">Total</th></tr></thead>
+        <tbody>
+          {% for it in quote['items'] %}
+          <tr>
+            <td><strong>{{ it.label }}</strong></td>
+            <td style="text-align:right;">{{ it.qty }}</td>
+            <td style="text-align:right;">{{ "{:,.0f}".format(it.unit_price)|replace(",", " ") }} F</td>
+            <td style="text-align:right;"><strong>{{ "{:,.0f}".format(it.qty * it.unit_price)|replace(",", " ") }} F</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="tot-box">
+      <div class="tot-row"><span>Sous-total</span><strong>{{ quote.subtotal_fmt }}</strong></div>
+      {% if quote.discount and quote.discount > 0 %}
+      <div class="tot-row" style="color:var(--ok);"><span>Remise</span><strong>- {{ "{:,.0f}".format(quote.discount)|replace(",", " ") }} F</strong></div>
+      {% endif %}
+      <div class="tot-row tot-grand"><span>TOTAL NET</span><span>{{ quote.total_fmt }}</span></div>
+    </div>
+
+    {% if quote.notes %}
+      <div style="margin-top:16px;padding:12px 14px;background:#fff7ed;border-left:4px solid #e84c22;border-radius:8px;font-size:13px;">
+        <strong>Conditions &amp; Notes :</strong><br />{{ quote.notes }}
+      </div>
+    {% endif %}
+
+    <div class="no-print" style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center;border-top:1px solid var(--border);padding-top:18px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-light" onclick="window.print()">🖨️ Imprimer / PDF</button>
+        <a href="https://wa.me/{{ settings.boss_whatsapp|replace('+','')|replace(' ','') }}?text={{ ('Bonjour TOP SERVICES, question concernant le devis ' ~ quote.quote_code)|urlencode }}" target="_blank" class="btn btn-wa">💬 WhatsApp</a>
+      </div>
+      {% if quote.status != 'accepte' %}
+        <button type="button" class="btn btn-ok" id="acceptBtn" onclick="acceptQuote()">✅ Accepter ce Devis en ligne</button>
+      {% else %}
+        <span style="color:var(--ok);font-weight:800;">✅ Devis validé le {{ (quote.accepted_at or '')[:16]|replace('T',' ') }}</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    async function acceptQuote() {
+      const note = prompt("Un commentaire ou une date de démarrage souhaitée ? (optionnel)", "") || "";
+      const res = await fetch("/api/public/quotes/{{ quote.quote_code }}/accept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_note: note }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) { alert(d.error || "Erreur"); return; }
+      alert("🎉 Merci ! Votre devis {{ quote.quote_code }} est officiellement accepté. Notre équipe lance la prestation.");
+      location.reload();
+    }
+  </script>
+</body>
+</html>

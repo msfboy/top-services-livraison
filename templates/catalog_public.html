@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catalogue des Services — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .hero {
+      background: linear-gradient(135deg, #2e0838 0%, #4a1259 60%, #e84c22 100%);
+      color: #fff; padding: 34px 20px 42px; text-align: center;
+    }
+    .hero-inner { max-width: 1080px; margin: 0 auto; }
+    .hero-logo { height: 74px; background: #fff; padding: 8px 14px; border-radius: 14px; box-shadow: 0 10px 28px rgba(0,0,0,0.28); margin-bottom: 14px; }
+    .hero h1 { font-size: clamp(24px, 4vw, 38px); margin-bottom: 8px; }
+    .hero p { color: #f6e7fb; max-width: 680px; margin: 0 auto 18px; font-size: 15px; line-height: 1.5; }
+    .hero-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .wrap { max-width: 1120px; margin: -22px auto 48px; padding: 0 18px; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; background: #fff; padding: 12px 16px; border-radius: 14px; box-shadow: 0 8px 24px rgba(46,8,56,0.1); margin-bottom: 22px; }
+    .f-chip { border: 1px solid var(--border); background: #f8fafc; color: var(--navy); padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+    .f-chip.active { background: var(--navy-2); color: #fff; border-color: var(--navy-2); }
+    .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .svc-card {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 20px;
+      display: flex; flex-direction: column; gap: 10px; box-shadow: 0 4px 16px rgba(46,8,56,0.05);
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .svc-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(46,8,56,0.1); }
+    .svc-icon { width: 48px; height: 48px; border-radius: 13px; background: #f7ecf9; display: grid; place-items: center; font-size: 24px; }
+    .svc-price { font-size: 17px; font-weight: 800; color: var(--amber); margin-top: auto; }
+    .foot { text-align: center; padding: 26px 16px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); background: #fff; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <div class="hero-inner">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" class="hero-logo" />
+      <h1>Nos 8 Pôles de Services à Lomé</h1>
+      <p>{{ settings.company_tagline }} — Une seule équipe fiable pour vos livraisons, locations, aménagements, visuels, repas et entretien professionnel.</p>
+      <div class="hero-cta">
+        <a href="/commander" class="btn btn-gold">🛵 Commander une livraison</a>
+        <a href="/rdv{% if ref_slug %}?ref={{ ref_slug }}{% endif %}" class="btn btn-light">📅 Prendre rendez-vous</a>
+        <a href="/avis" class="btn btn-light">⭐ Laisser un avis</a>
+      </div>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <div class="filters" id="catFilters">
+      <button type="button" class="f-chip active" data-cat="">Tous ({{ catalog|length }})</button>
+      {% for item in catalog %}
+        <button type="button" class="f-chip" data-cat="{{ item.category }}">{{ item.icon }} {{ item.category }}</button>
+      {% endfor %}
+    </div>
+
+    <div class="cat-grid" id="svcGrid">
+      {% for item in catalog %}
+      <article class="svc-card" data-cat="{{ item.category }}">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div class="svc-icon">{{ item.icon }}</div>
+          {% if item.is_featured %}<span class="badge b-warn">⭐ Populaire</span>{% endif %}
+        </div>
+        <div class="muted" style="text-transform:uppercase;font-weight:700;letter-spacing:.04em;">{{ item.category }}</div>
+        <h3 style="font-size:16.5px;color:var(--navy);">{{ item.title }}</h3>
+        <p style="margin:0;color:#4b3d52;font-size:13.5px;line-height:1.45;">{{ item.short_desc }}</p>
+        <div class="svc-price">{{ item.price_label or item.price_fmt }}</div>
+        <button type="button" class="btn btn-primary" style="justify-content:center;" onclick="openReqModal('{{ item.category|e }}','{{ item.title|e }}')">📩 Demander ce service</button>
+      </article>
+      {% endfor %}
+    </div>
+  </main>
+
+  <footer class="foot">
+    <strong>{{ settings.company_name }}</strong> · 📞 {{ settings.company_phone }} · ✉️ {{ settings.company_email }}<br />
+    <span style="font-size:12px;">Besoin d'aide ? <a href="/login" style="color:var(--teal);font-weight:700;">Espace Équipe</a></span>
+  </footer>
+
+  <div class="modal-bg hidden" id="reqModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="reqTitle">Demande de devis gratuit</h3>
+        <button type="button" class="btn btn-light btn-sm" onclick="closeReqModal()">✕</button>
+      </div>
+      <div id="reqSuccess" class="hidden" style="background:#ecfdf5;border:1px solid #86efac;padding:14px;border-radius:12px;color:#065f46;font-weight:700;margin-bottom:10px;"></div>
+      <form id="reqForm">
+        <input type="hidden" id="rqPole" />
+        <input type="hidden" id="rqRef" value="{{ ref_slug }}" />
+        <div class="field"><label>Votre nom / entreprise *</label><input id="rqName" class="input" required placeholder="Ex: Boutique Éclat" /></div>
+        <div class="grid-2">
+          <div class="field"><label>Téléphone WhatsApp *</label><input id="rqPhone" class="input" required placeholder="+228 90 00 00 00" /></div>
+          <div class="field"><label>Email (optionnel)</label><input id="rqEmail" class="input" type="email" placeholder="client@email.com" /></div>
+        </div>
+        <div class="field"><label>Décrivez votre besoin *</label><textarea id="rqDetails" rows="3" required placeholder="Date souhaitée, lieu, quantités…"></textarea></div>
+        <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;padding:11px;">✅ Envoyer ma demande (rappel sous 2h)</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const seen = new Set();
+    document.querySelectorAll("#catFilters .f-chip").forEach((btn) => {
+      const c = btn.dataset.cat;
+      if (c && seen.has(c)) { btn.remove(); return; }
+      seen.add(c);
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#catFilters .f-chip").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll("#svcGrid .svc-card").forEach((card) => {
+          card.style.display = (!c || card.dataset.cat === c) ? "" : "none";
+        });
+      });
+    });
+
+    function openReqModal(cat, title) {
+      document.getElementById("rqPole").value = cat;
+      document.getElementById("reqTitle").textContent = "Devis gratuit : " + title;
+      document.getElementById("reqSuccess").classList.add("hidden");
+      document.getElementById("reqForm").classList.remove("hidden");
+      document.getElementById("reqModal").classList.remove("hidden");
+    }
+    function closeReqModal() { document.getElementById("reqModal").classList.add("hidden"); }
+
+    document.getElementById("reqForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/public/service-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service_pole: document.getElementById("rqPole").value,
+          ref_slug: document.getElementById("rqRef").value,
+          client_name: document.getElementById("rqName").value.trim(),
+          client_phone: document.getElementById("rqPhone").value.trim(),
+          client_email: document.getElementById("rqEmail").value.trim(),
+          details: document.getElementById("rqDetails").value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { alert(data.error || "Erreur lors de l'envoi."); return; }
+      const box = document.getElementById("reqSuccess");
+      box.textContent = "✅ Merci ! Votre demande (" + data.service_pole + ") est bien enregistrée. Notre équipe vous recontacte rapidement.";
+      box.classList.remove("hidden");
+      document.getElementById("reqForm").classList.add("hidden");
+      document.getElementById("reqForm").reset();
+    });
+  </script>
+</body>
+</html>

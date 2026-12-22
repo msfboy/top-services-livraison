@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Espace Partenaire {{ ambassador.name }} — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .hero { background: linear-gradient(135deg, #2e0838 0%, #4a1259 60%, #e84c22 100%); color: #fff; padding: 28px 18px 36px; text-align: center; }
+    .wrap { max-width: 1080px; margin: -20px auto 40px; padding: 0 16px; }
+    .comm-pill { background: #ecfdf5; color: #065f46; border: 1px solid #86efac; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; display: inline-block; }
+  </style>
+</head>
+<body>
+  <section class="hero">
+    <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:64px;background:#fff;padding:6px 12px;border-radius:12px;margin-bottom:10px;" />
+    <h1>Recommandé par {{ ambassador.name }}</h1>
+    <p style="color:#f6e7fb;margin:6px auto 12px;max-width:600px;">{{ settings.company_name }} · {{ settings.company_tagline }}<br />Code partenaire : <strong style="color:#fde047;">{{ ambassador.slug }}</strong> ({{ ambassador.commission_pct|int }}% de commission sur chaque affaire validée)</p>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <a href="/catalogue?ref={{ ambassador.slug }}" class="btn btn-gold">🌐 Catalogue client</a>
+      <a href="/rdv?ref={{ ambassador.slug }}" class="btn btn-light">📅 Réserver un RDV</a>
+    </div>
+  </section>
+
+  <main class="wrap">
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-lbl">Ventes attribuées</div><div class="kpi-val">{{ stats.sales_count }}</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">CA généré</div><div class="kpi-val">{{ "{:,.0f}".format(stats.sales_total)|replace(",", " ") }} F</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Commission due</div><div class="kpi-val" style="color:var(--amber);">{{ "{:,.0f}".format(stats.comm_due)|replace(",", " ") }} F</div></div>
+      <div class="kpi-card"><div class="kpi-lbl">Déjà versé</div><div class="kpi-val" style="color:var(--ok);">{{ "{:,.0f}".format(stats.comm_paid)|replace(",", " ") }} F</div></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:12px;">💰 Grille des 8 Services &amp; Votre Gain par Vente</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Service</th><th>Tarif de départ</th><th>Taux</th><th>Gain estimé / vente</th><th>Action</th></tr></thead>
+          <tbody>
+            {% for it in catalog %}
+            <tr>
+              <td><strong>{{ it.icon }} {{ it.title }}</strong><div class="muted">{{ it.category }}</div></td>
+              <td>{{ it.price_label or it.price_fmt }}</td>
+              <td><strong>{{ it.ambassador_pct|int }} %</strong></td>
+              <td><span class="comm-pill">+ {{ it.ambassador_gain_fmt }}</span></td>
+              <td><button type="button" class="btn btn-primary btn-sm" onclick="submitLead('{{ it.category|e }}','{{ it.title|e }}')">📩 Envoyer un prospect</button></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    async function submitLead(pole, title) {
+      const name = prompt("Nom du client / entreprise intéressé par " + title + " :");
+      if (!name) return;
+      const phone = prompt("Numéro WhatsApp du client :");
+      if (!phone) return;
+      const details = prompt("Précisions sur le besoin (optionnel) :") || "";
+      const res = await fetch("/api/public/service-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          service_pole: pole,
+          ref_slug: "{{ ambassador.slug }}",
+          client_name: name,
+          client_phone: phone,
+          details: details,
+        }),
+      });
+      const d = await res.json();
+      alert(d.ok ? "✅ Prospect attribué à {{ ambassador.slug }} ! Vous serez crédité dès validation." : (d.error || "Erreur"));
+    }
+  </script>
+</body>
+</html>

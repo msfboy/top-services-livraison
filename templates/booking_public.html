@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prendre Rendez-vous — {{ settings.company_name }}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    body { min-height: 100vh; background: linear-gradient(160deg, #2e0838 0%, #4a1259 42%, #f7f4f9 42%); padding: 26px 14px; }
+    .box { max-width: 560px; margin: 0 auto; background: #fff; border-radius: 20px; padding: 28px; box-shadow: 0 22px 60px rgba(46,8,56,0.18); border-top: 5px solid #e84c22; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="text-align:center;margin-bottom:18px;">
+      <img src="{{ settings.logo_url or '/static/img/top-services-logo.png' }}" alt="{{ settings.company_name }}" style="height:66px;width:auto;margin:0 auto 6px;display:block;" />
+      <h2 style="color:var(--navy);">📅 Réserver un Rendez-vous</h2>
+      <div class="muted">Visite terrain, briefing infographie/décoration, contrat livraison ou nettoyage</div>
+    </div>
+
+    <div id="rdvOk" class="hidden" style="background:#ecfdf5;border:1px solid #86efac;color:#065f46;padding:16px;border-radius:12px;text-align:center;font-weight:700;"></div>
+
+    <form id="rdvForm">
+      <input type="hidden" id="rdvRef" value="{{ ref_slug }}" />
+      <div class="field"><label>Nom complet / Entreprise *</label><input id="rdvName" class="input" required placeholder="Votre nom" /></div>
+      <div class="grid-2">
+        <div class="field"><label>WhatsApp / Téléphone *</label><input id="rdvPhone" class="input" required placeholder="+228 90 00 00 00" /></div>
+        <div class="field"><label>Email</label><input id="rdvEmail" class="input" type="email" placeholder="optionnel" /></div>
+      </div>
+      <div class="field">
+        <label>Service concerné *</label>
+        <select id="rdvPole" class="select">
+          {% for item in catalog %}
+            <option value="{{ item.category }}">{{ item.icon }} {{ item.category }} — {{ item.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="grid-2">
+        <div class="field"><label>Date souhaitée *</label><input id="rdvDate" class="input" type="date" value="{{ today }}" required /></div>
+        <div class="field">
+          <label>Créneau horaire *</label>
+          <select id="rdvSlot" class="select">
+            <option>08:30</option><option>10:00</option><option>11:30</option>
+            <option>14:00</option><option>15:30</option><option>17:00</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>Lieu / Quartier (ou Appel WhatsApp)</label><input id="rdvLoc" class="input" placeholder="Ex: Avédji, Tokoin, Visio WhatsApp…" /></div>
+      <div class="field"><label>Précisions sur votre besoin</label><textarea id="rdvNotes" rows="3" placeholder="Optionnel"></textarea></div>
+      <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;padding:12px;font-size:14.5px;">✅ Confirmer la demande de RDV</button>
+    </form>
+
+    <div style="display:flex;justify-content:space-between;margin-top:16px;font-size:12.5px;">
+      <a href="/catalogue" style="color:var(--teal);font-weight:700;">← Voir les 8 services</a>
+      <a href="/commander" style="color:var(--amber);font-weight:700;">🛵 Commander un colis</a>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById("rdvForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const res = await fetch("/api/public/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_name: document.getElementById("rdvName").value.trim(),
+          client_phone: document.getElementById("rdvPhone").value.trim(),
+          client_email: document.getElementById("rdvEmail").value.trim(),
+          service_pole: document.getElementById("rdvPole").value,
+          booking_date: document.getElementById("rdvDate").value,
+          time_slot: document.getElementById("rdvSlot").value,
+          location: document.getElementById("rdvLoc").value.trim(),
+          notes: document.getElementById("rdvNotes").value.trim(),
+          ref_slug: document.getElementById("rdvRef").value,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok || !d.ok) { alert(d.error || "Erreur"); return; }
+      const b = d.booking;
+      const box = document.getElementById("rdvOk");
+      box.innerHTML = `✅ Rendez-vous enregistré !<br /><code style="font-size:16px;">${b.booking_code}</code><br /><span style="font-weight:500;">${b.service_pole} · ${b.booking_date} à ${b.time_slot}. Notre équipe vous confirme par WhatsApp.</span>`;
+      box.classList.remove("hidden");
+      document.getElementById("rdvForm").classList.add("hidden");
+    });
+  </script>
+</body>
+</html>

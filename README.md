@@ -7,7 +7,7 @@ Plateforme centralisée de gestion pour société de livraison (Patron, Secréta
 cd c:\Users\A\.gemini\antigravity\scratch\livraison-360
 python app.py
 ```
-Ouvrir **http://127.0.0.1:5060**
+Ouvrir **http://127.0.0.1:5080**
 
 ## Comptes de démonstration
 - **Patron / DG** : `patron` / `patron123`
