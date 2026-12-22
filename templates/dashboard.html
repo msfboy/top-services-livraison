@@ -6,6 +6,8 @@
   <title>Tour de Contrôle — {{ settings.company_name }} · Livraison 360°</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head>
 <body data-csrf="{{ csrf_token }}" data-role="{{ user.role }}">
   <div class="app-shell">
@@ -19,6 +21,8 @@
       </div>
       <div class="nav-section-lbl">Opérations Livraison</div>
       <button class="nav-btn active" data-tab="dispatch">📡 Dispatch Live</button>
+      <button class="nav-btn" data-tab="livemap">🗺️ Carte GPS &amp; IA</button>
+      <button class="nav-btn" data-tab="client-inbox">📥 Commandes &amp; Chat <span class="unread-pill hidden" id="inboxUnreadBadge">0</span></button>
       <button class="nav-btn" data-tab="cod">💰 Caisse COD</button>
       <button class="nav-btn" data-tab="merchants">🛍️ Marchands</button>
 
@@ -105,6 +109,68 @@
                 </thead>
                 <tbody id="ordersTbody"><tr><td colspan="7" class="empty">Chargement…</td></tr></tbody>
               </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: CARTE GPS LIVE & IA PROXIMITÉ -->
+        <section class="tab-panel" id="tab-livemap">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3>🗺️ Carte GPS Temps Réel (Livreurs &amp; Colis) — Lomé</h3>
+                <div class="muted" id="liveMapMeta">Actualisation auto 5s · Cliquez sur un marqueur pour Google Maps / Street View</div>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-light btn-sm" id="mapLayerBtn" onclick="toggleMapLayer()">🛰️ Satellite</button>
+                <button type="button" class="btn btn-light btn-sm" onclick="simulateGps()">🎮 Simuler mouvement</button>
+                <button type="button" class="btn btn-gold btn-sm" onclick="runAiAutoAssign(null)">⚡ Auto-Attribuer TOUT (IA)</button>
+                <button type="button" class="btn btn-light btn-sm" onclick="loadLiveMap()">🔄</button>
+              </div>
+            </div>
+            <div class="live-grid">
+              <div>
+                <div id="liveGpsMap"></div>
+              </div>
+              <div>
+                <h4 style="margin-bottom:8px;">🤖 Recommandations IA (Colis non assignés)</h4>
+                <div id="aiRecsBox"><div class="empty">Chargement…</div></div>
+                <h4 style="margin:14px 0 8px;">🛵 Livreurs en Temps Réel</h4>
+                <div id="liveDriversBox"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: BOÎTE UNIFIÉE COMMANDES & CHAT CLIENTS -->
+        <section class="tab-panel" id="tab-client-inbox">
+          <div class="card">
+            <div class="card-head">
+              <h3>📥 Commandes Clients &amp; Messagerie Directe</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="ch-pill active" data-isf="" onclick="setInboxFilter(this,'')">Toutes</button>
+                <button type="button" class="ch-pill" data-isf="web" onclick="setInboxFilter(this,'web')">🌐 Web Clients</button>
+                <button type="button" class="ch-pill" data-isf="unread" onclick="setInboxFilter(this,'unread')">🔴 Non lus</button>
+                <button type="button" class="ch-pill" data-isf="services" onclick="setInboxFilter(this,'services')">🗂️ 8 Services</button>
+                <input id="inboxSearch" class="input" placeholder="Rechercher…" style="width:160px;" />
+              </div>
+            </div>
+            <div class="inbox-grid">
+              <div id="inboxList" style="max-height:520px;overflow-y:auto;"><div class="empty">Chargement…</div></div>
+              <div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                  <div>
+                    <h4 id="chatHeaderTitle">Sélectionnez une commande</h4>
+                    <div class="muted" id="chatHeaderSub">Cliquez sur une ligne à gauche pour lire et répondre au client.</div>
+                  </div>
+                  <div id="chatHeaderBtns" style="display:flex;gap:6px;"></div>
+                </div>
+                <div class="chat-thread" id="teamChatThread"><div class="empty">Aucune conversation sélectionnée.</div></div>
+                <form id="teamChatForm" style="display:flex;gap:8px;margin-top:8px;">
+                  <input id="teamChatInput" class="input" style="flex:1;" placeholder="Répondre directement sur la page de suivi du client…" disabled />
+                  <button type="submit" class="btn btn-primary btn-sm" id="teamChatSendBtn" disabled>Envoyer</button>
+                </form>
+              </div>
             </div>
           </div>
         </section>
@@ -669,6 +735,32 @@
         <div class="field"><label>Conditions / Notes</label><textarea id="qtNotes" rows="2" placeholder="Validité 15 jours, modalités de paiement…"></textarea></div>
         <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;padding:11px;">📄 Générer le Devis &amp; Lien d'acceptation</button>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL IA ATTRIBUTION PROXIMITÉ -->
+  <div class="modal-bg hidden" id="aiDispatchModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="aiDispTitle">🤖 Attribution IA par Proximité</h3>
+        <button type="button" class="btn btn-light btn-sm" onclick="$('aiDispatchModal').classList.add('hidden')">✕</button>
+      </div>
+      <div id="aiDispBody"><div class="empty">Analyse GPS en cours…</div></div>
+    </div>
+  </div>
+
+  <!-- MODAL GOOGLE MAPS / STREET VIEW -->
+  <div class="modal-bg hidden" id="streetViewModal">
+    <div class="modal modal-wide">
+      <div class="modal-head">
+        <h3 id="svModalTitle">👁️ Localisation &amp; Street View</h3>
+        <button type="button" class="btn btn-light btn-sm" onclick="$('streetViewModal').classList.add('hidden')">✕</button>
+      </div>
+      <iframe id="svEmbedFrame" style="width:100%;height:340px;border:0;border-radius:12px;background:#f1f5f9;" loading="lazy"></iframe>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;justify-content:flex-end;">
+        <a id="svModalMapsBtn" href="#" target="_blank" class="btn btn-light btn-sm">🌍 Ouvrir Google Maps</a>
+        <a id="svModalPanoBtn" href="#" target="_blank" class="btn btn-gold btn-sm">👁️ Ouvrir Street View 360°</a>
+      </div>
     </div>
   </div>
 

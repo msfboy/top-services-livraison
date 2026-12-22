@@ -6,6 +6,8 @@
   <title>Commander une Livraison — {{ settings.company_name }}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { background: linear-gradient(155deg, #f7f4f9 0%, #f3e8ff 65%, #fff1ec 100%); padding: 20px 14px 50px; min-height: 100vh; }
     .wrap { max-width: 720px; margin: 0 auto; }
@@ -40,6 +42,17 @@
         </div>
         <div class="field"><label>Contenu du colis</label><input id="poDesc" class="input" placeholder="Ex: Chaussures, repas, documents…" /></div>
 
+        <div class="field" style="background:#f8f5fa;border:1px solid var(--border);border-radius:12px;padding:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <label style="margin:0;color:var(--navy);">📍 Position GPS exacte de livraison (optionnel)</label>
+            <button type="button" class="btn btn-light btn-sm" id="locateMeBtn">📡 Utiliser ma position GPS</button>
+          </div>
+          <div id="orderPickMap" style="height:200px;border-radius:10px;border:1px solid #d6c5de;z-index:1;"></div>
+          <div class="muted" id="gpsHint" style="margin-top:6px;">Cliquez sur la carte pour placer l'épingle exacte du lieu de livraison à Lomé.</div>
+          <input type="hidden" id="poLat" />
+          <input type="hidden" id="poLng" />
+        </div>
+
         <div class="fee-box">
           <div>
             <div style="font-size:12px;font-weight:700;color:#b83210;">TARIF LIVRAISON ESTIMÉ</div>
@@ -73,6 +86,31 @@
     document.getElementById("poService").addEventListener("change", refreshFee);
     refreshFee();
 
+    // Mini-carte Leaflet pour pointer la destination exacte
+    let _pMap = null, _pMarker = null;
+    if (window.L) {
+      _pMap = L.map("orderPickMap").setView([6.1375, 1.2123], 12);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(_pMap);
+      _pMap.on("click", (ev) => setOrderPin(ev.latlng.lat, ev.latlng.lng));
+    }
+    function setOrderPin(lat, lng) {
+      document.getElementById("poLat").value = lat.toFixed(6);
+      document.getElementById("poLng").value = lng.toFixed(6);
+      if (_pMap) {
+        if (_pMarker) _pMarker.setLatLng([lat, lng]);
+        else _pMarker = L.marker([lat, lng]).addTo(_pMap);
+        _pMap.setView([lat, lng], 15);
+      }
+      document.getElementById("gpsHint").textContent = `✅ Épingle fixée : ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    }
+    document.getElementById("locateMeBtn")?.addEventListener("click", () => {
+      if (!navigator.geolocation) { alert("Géolocalisation non disponible sur cet appareil."); return; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => setOrderPin(pos.coords.latitude, pos.coords.longitude),
+        () => alert("Impossible d'obtenir votre GPS. Cliquez directement sur la carte.")
+      );
+    });
+
     document.getElementById("pubOrderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const r = await fetch("/api/public/orders", {
@@ -85,6 +123,8 @@
           pickup_district: document.getElementById("poPickup").value,
           dropoff_district: document.getElementById("poDropoff").value,
           dropoff_address: document.getElementById("poAddr").value.trim(),
+          dropoff_lat: document.getElementById("poLat").value || null,
+          dropoff_lng: document.getElementById("poLng").value || null,
           service_type: document.getElementById("poService").value,
           cod_amount: Number(document.getElementById("poCod").value || 0),
           fee_payer: document.getElementById("poPayer").value,

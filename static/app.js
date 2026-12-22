@@ -27,6 +27,8 @@ async function api(url, opts = {}) {
 
 const TITLES = {
   dispatch: "📡 Tour de Contrôle & Dispatch Live",
+  livemap: "🗺️ Carte GPS Temps Réel & IA Attribution",
+  "client-inbox": "📥 Commandes Clients & Messagerie Directe",
   cod: "💰 Caisse COD Livreurs (Anti-Fraude)",
   merchants: "🛍️ Comptes Marchands & Reversements COD",
   crm: "👥 CRM Contacts (WhatsApp & Email séparés)",
@@ -55,7 +57,10 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
 });
 
 function onTabActivated(t) {
-  if (t === "crm") loadCrm();
+  if (t === "livemap") { loadLiveMap(); startLiveMapTimer(); }
+  else { stopLiveMapTimer(); }
+  if (t === "client-inbox") loadClientInbox();
+  else if (t === "crm") loadCrm();
   else if (t === "deals") loadDeals();
   else if (t === "catalog") loadCatalog();
   else if (t === "quotes") loadQuotes();
@@ -144,6 +149,8 @@ function renderOrders(orders, users) {
           ${o.rating_stars ? `<div class="muted">${"★".repeat(o.rating_stars)}</div>` : ""}
         </td>
         <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-gold btn-sm" title="IA proximité" onclick="openAiRecommend(${o.id})">🤖</button>
+          ${o.dropoff_lat ? `<button type="button" class="btn btn-light btn-sm" title="Street View" onclick="openStreetView('${esc(o.tracking_code)}', ${o.dropoff_lat}, ${o.dropoff_lng}, '${esc(o.dropoff_district)}')">👁️</button>` : ""}
           <a href="${waHref}" target="_blank" class="btn btn-wa btn-sm" title="WhatsApp client">💬</a>
           <a href="/suivi/${encodeURIComponent(o.tracking_code)}" target="_blank" class="btn btn-light btn-sm" title="Suivi">🔍</a>
           <a href="/recu/${encodeURIComponent(o.tracking_code)}" target="_blank" class="btn btn-light btn-sm" title="Reçu PDF">🧾</a>
@@ -1035,3 +1042,254 @@ $("smTestBtn")?.addEventListener("click", async () => {
     toast(r.message || "Email de test envoyé !");
   } catch (err) { toast(err.message, true); }
 });
+
+// ==============================================================================
+// CARTE GPS LIVE, GOOGLE MAPS / STREET VIEW, IA PROXIMITÉ & BOÎTE CLIENTS
+// ==============================================================================
+
+let _liveMap = null;
+let _tileLayer = null;
+let _isSatellite = false;
+let _liveLayerGroup = null;
+let _liveTimer = null;
+let _inboxFilter = "";
+let _activeChatCode = "";
+
+function startLiveMapTimer() {
+  stopLiveMapTimer();
+  _liveTimer = setInterval(() => {
+    if ($("tab-livemap")?.classList.contains("active")) loadLiveMap();
+  }, 5000);
+}
+function stopLiveMapTimer() {
+  if (_liveTimer) { clearInterval(_liveTimer); _liveTimer = null; }
+}
+
+function _applyTileLayer() {
+  if (!_liveMap) return;
+  if (_tileLayer) _liveMap.removeLayer(_tileLayer);
+  const url = _isSatellite
+    ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    : "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
+  _tileLayer = L.tileLayer(url, { attribution: _isSatellite ? "© Esri" : "© OpenStreetMap" }).addTo(_liveMap);
+}
+
+window.toggleMapLayer = () => {
+  _isSatellite = !_isSatellite;
+  $("mapLayerBtn").textContent = _isSatellite ? "🗺️ Plan" : "🛰️ Satellite";
+  _applyTileLayer();
+};
+
+window.loadLiveMap = async () => {
+  try {
+    const d = await api("/api/gps/live");
+    $("liveMapMeta").textContent = `🟢 ${d.summary.online_drivers} livreur(s) suivi(s) · 📦 ${d.summary.active_orders} colis actifs · ⏳ ${d.summary.unassigned_orders} à attribuer · MAJ ${d.updated_at.slice(11, 19)}`;
+
+    if (window.L && $("liveGpsMap")) {
+      if (!_liveMap) {
+        _liveMap = L.map("liveGpsMap").setView([d.center.lat, d.center.lng], 12);
+        _applyTileLayer();
+        _liveLayerGroup = L.layerGroup().addTo(_liveMap);
+      }
+      setTimeout(() => _liveMap.invalidateSize(), 80);
+      _liveLayerGroup.clearLayers();
+
+      const drvCoords = {};
+      (d.drivers || []).forEach((dr) => {
+        drvCoords[dr.id] = [dr.lat, dr.lng];
+        const bg = dr.shift_status === "en_service" ? "#e84c22" : "#64748b";
+        const icon = L.divIcon({
+          className: "",
+          html: `<div style="background:${bg};color:#fff;padding:4px 8px;border-radius:999px;font-weight:800;font-size:11px;border:2px solid #fff;box-shadow:0 4px 12px rgba(0,0,0,.35);white-space:nowrap;">🛵 ${esc(dr.username)}</div>`,
+          iconSize: [72, 26],
+        });
+        L.marker([dr.lat, dr.lng], { icon })
+          .bindPopup(`<strong>${esc(dr.display_name)}</strong> (${esc(dr.bike_plate || "")})<br/>Zone : ${esc(dr.zone_label)}<br/>Courses actives : ${dr.active_orders}<br/><a href="${dr.google_maps_url}" target="_blank">🌍 Maps</a> · <a href="${dr.street_view_url}" target="_blank">👁️ Street View</a>`)
+          .addTo(_liveLayerGroup);
+      });
+
+      (d.orders || []).forEach((o) => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div style="background:${o.driver_id ? "#4a1259" : "#dc2626"};color:#fff;padding:3px 7px;border-radius:8px;font-weight:700;font-size:10.5px;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.28);">📦 ${esc(o.tracking_code.slice(-4))}</div>`,
+          iconSize: [52, 22],
+        });
+        L.marker([o.dropoff_lat, o.dropoff_lng], { icon })
+          .bindPopup(`<strong>${esc(o.tracking_code)}</strong> — ${esc(o.recipient_name)}<br/>Quartier : ${esc(o.dropoff_district)}<br/>Statut : ${esc(o.status_label)}<br/><a href="${o.google_maps_url}" target="_blank">🌍 Google Maps</a> · <a href="${o.street_view_url}" target="_blank">👁️ Street View</a>`)
+          .addTo(_liveLayerGroup);
+        if (o.driver_id && drvCoords[o.driver_id]) {
+          L.polyline([drvCoords[o.driver_id], [o.dropoff_lat, o.dropoff_lng]], { color: "#e84c22", weight: 2.5, dashArray: "6,6" }).addTo(_liveLayerGroup);
+        }
+      });
+    }
+
+    const recs = d.ai_recommendations || [];
+    $("aiRecsBox").innerHTML = recs.length ? recs.map((r) => `
+      <div class="ai-rank-card top">
+        <div style="display:flex;justify-content:space-between;">
+          <strong><code>${esc(r.tracking_code)}</code> → ${esc(r.dropoff_district)}</strong>
+          <span class="badge b-ok">${r.best.ai_score}/100</span>
+        </div>
+        <div class="muted" style="margin:4px 0;">Meilleur : <strong>${esc(r.best.display_name)}</strong> · ${esc(r.best.reason)}</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-ok btn-sm" onclick="runAiAutoAssign(${r.order_id})">⚡ Attribuer</button>
+          <button type="button" class="btn btn-light btn-sm" onclick="openAiRecommend(${r.order_id})">Voir classement</button>
+        </div>
+      </div>`).join("") : '<div class="empty">✅ Tous les colis actifs sont assignés !</div>';
+
+    $("liveDriversBox").innerHTML = (d.drivers || []).map((dr) => `
+      <div class="ai-rank-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>🛵 ${esc(dr.display_name)}</strong>
+          <span class="badge ${dr.shift_status === "en_service" ? "b-ok" : ""}">${esc(dr.zone_label)}</span>
+        </div>
+        <div class="muted">${dr.active_orders} course(s) · ${dr.speed_kmh} km/h · GPS il y a ${dr.age_min} min</div>
+        <div style="margin-top:6px;display:flex;gap:6px;">
+          <a href="${dr.google_maps_url}" target="_blank" class="btn btn-light btn-sm">🌍 Maps</a>
+          <a href="${dr.street_view_url}" target="_blank" class="btn btn-gold btn-sm">👁️ Street View</a>
+        </div>
+      </div>`).join("");
+  } catch (e) { toast(e.message, true); }
+};
+
+window.simulateGps = async () => {
+  try {
+    await api("/api/gps/simulate", { method: "POST" });
+    toast("🛵 Déplacement GPS simulé !");
+    loadLiveMap();
+  } catch (e) { toast(e.message, true); }
+};
+
+window.openAiRecommend = async (oid) => {
+  $("aiDispatchModal").classList.remove("hidden");
+  $("aiDispBody").innerHTML = '<div class="empty">Analyse IA en cours…</div>';
+  try {
+    const d = await api(`/api/ai/dispatch/recommend/${oid}`);
+    $("aiDispTitle").textContent = `🤖 IA Proximité — ${d.order.tracking_code} (${d.order.dropoff_district})`;
+    $("aiDispBody").innerHTML = `
+      <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="muted">Destinataire : <strong>${esc(d.order.recipient_name)}</strong></span>
+        <a href="${d.order.street_view_url}" target="_blank" class="btn btn-gold btn-sm">👁️ Street View destination</a>
+      </div>
+      ${(d.recommendations || []).map((r, i) => `
+        <div class="ai-rank-card ${i === 0 ? "top" : ""}">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>#${i + 1} · ${esc(r.display_name)} (${esc(r.bike_plate || "")})</strong>
+            <span class="badge ${i === 0 ? "b-ok" : ""}">Score IA : ${r.ai_score}/100</span>
+          </div>
+          <div class="muted" style="margin:4px 0;">${esc(r.reason)}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="assignDriverDirect(${oid}, ${r.driver_id})">✅ Assigner</button>
+            <a href="${r.directions_url}" target="_blank" class="btn btn-light btn-sm">🧭 Itinéraire</a>
+          </div>
+        </div>`).join("")}
+    `;
+  } catch (e) { $("aiDispBody").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+};
+
+window.assignDriverDirect = async (oid, did) => {
+  try {
+    await api(`/api/orders/${oid}/assign`, { method: "POST", body: JSON.stringify({ driver_id: did }) });
+    $("aiDispatchModal").classList.add("hidden");
+    toast("✅ Colis assigné via IA proximité !");
+    loadDashboard();
+    if ($("tab-livemap")?.classList.contains("active")) loadLiveMap();
+  } catch (e) { toast(e.message, true); }
+};
+
+window.runAiAutoAssign = async (oid) => {
+  try {
+    const r = await api("/api/ai/dispatch/auto-assign", { method: "POST", body: JSON.stringify(oid ? { order_id: oid } : {}) });
+    toast(r.assigned_count ? `⚡ IA : ${r.assigned_count} colis attribué(s) au livreur le plus proche !` : "Aucun colis en attente à attribuer.");
+    loadDashboard();
+    if ($("tab-livemap")?.classList.contains("active")) loadLiveMap();
+  } catch (e) { toast(e.message, true); }
+};
+
+window.openStreetView = (code, lat, lng, dist) => {
+  $("svModalTitle").textContent = `👁️ ${code} — ${dist}`;
+  $("svEmbedFrame").src = `https://maps.google.com/maps?q=${lat},${lng}&t=k&z=17&ie=UTF8&iwloc=&output=embed`;
+  $("svModalMapsBtn").href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+  $("svModalPanoBtn").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`;
+  $("streetViewModal").classList.remove("hidden");
+};
+
+// --- BOÎTE UNIFIÉE COMMANDES & CHAT CLIENTS ---
+window.setInboxFilter = (btn, sf) => {
+  _inboxFilter = sf;
+  document.querySelectorAll("[data-isf]").forEach((b) => b.classList.toggle("active", b === btn));
+  loadClientInbox();
+};
+
+async function loadClientInbox() {
+  const q = ($("inboxSearch")?.value || "").trim();
+  try {
+    const d = await api(`/api/inbox/orders?source=${encodeURIComponent(_inboxFilter)}&q=${encodeURIComponent(q)}`);
+    const badge = $("inboxUnreadBadge");
+    if (badge) {
+      badge.textContent = d.unread_total || 0;
+      badge.classList.toggle("hidden", !(d.unread_total > 0));
+    }
+    const parts = [];
+    (d.orders || []).forEach((o) => {
+      parts.push(`
+        <div class="inbox-row ${_activeChatCode === o.tracking_code ? "active" : ""}" onclick="openOrderChat('${esc(o.tracking_code)}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong><code>${esc(o.tracking_code)}</code> ${o.is_client_web ? '<span class="badge b-em">🌐 Web</span>' : ""}</strong>
+            ${o.unread_count > 0 ? `<span class="unread-pill">${o.unread_count}</span>` : `<span class="badge b-${esc(o.status)}">${esc(o.status_label)}</span>`}
+          </div>
+          <div><strong>${esc(o.sender_name)}</strong> → ${esc(o.recipient_name)} (${esc(o.dropoff_district)})</div>
+          <div class="muted">${esc(o.last_message || o.package_desc || "Aucun message")}</div>
+          <div style="margin-top:5px;display:flex;gap:5px;" onclick="event.stopPropagation()">
+            <a href="${o.street_view_url}" target="_blank" class="btn btn-light btn-sm">👁️ Street View</a>
+            ${o.wa_url ? `<a href="${o.wa_url}" target="_blank" class="btn btn-wa btn-sm">💬 WA</a>` : ""}
+          </div>
+        </div>`);
+    });
+    (d.service_requests || []).forEach((s) => {
+      parts.push(`
+        <div class="inbox-row">
+          <div style="display:flex;justify-content:space-between;"><strong>${esc(s.service_pole)} · ${esc(s.contact_name)}</strong><span class="badge b-warn">${esc(s.stage)}</span></div>
+          <div class="muted">${esc(s.title)} · ${fmtF(s.amount)}</div>
+          ${s.wa_url ? `<div style="margin-top:5px;"><a href="${s.wa_url}" target="_blank" class="btn btn-wa btn-sm">💬 Contacter WhatsApp</a></div>` : ""}
+        </div>`);
+    });
+    $("inboxList").innerHTML = parts.length ? parts.join("") : '<div class="empty">Aucune commande trouvée.</div>';
+  } catch (e) { toast(e.message, true); }
+}
+
+window.openOrderChat = async (code) => {
+  _activeChatCode = code;
+  $("teamChatInput").disabled = false;
+  $("teamChatSendBtn").disabled = false;
+  $("chatHeaderTitle").textContent = `💬 Discussion — ${code}`;
+  try {
+    const d = await api(`/api/orders/${encodeURIComponent(code)}/messages`);
+    $("chatHeaderSub").textContent = "Toute réponse envoyée ici apparaît en direct sur la page de suivi du client.";
+    $("chatHeaderBtns").innerHTML = `<a href="/suivi/${encodeURIComponent(code)}" target="_blank" class="btn btn-light btn-sm">🔍 Page Suivi</a>`;
+    const box = $("teamChatThread");
+    box.innerHTML = (d.messages || []).length ? d.messages.map((m) => `
+      <div class="chat-bubble ${m.sender_type === "client" ? "client" : "equipe"}">
+        <strong>${esc(m.sender_name)}</strong>
+        <div>${esc(m.body)}</div>
+        ${m.street_view_url ? `<a href="${m.street_view_url}" target="_blank" style="color:inherit;font-size:11px;font-weight:700;">👁️ Position Street View</a>` : ""}
+        <div style="font-size:10px;opacity:.7;margin-top:2px;">${esc((m.created_at || "").slice(11, 16))}</div>
+      </div>`).join("") : '<div class="empty">Aucun message — envoyez un mot au client !</div>';
+    box.scrollTop = box.scrollHeight;
+    loadClientInbox();
+  } catch (e) { toast(e.message, true); }
+};
+
+$("teamChatForm")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!_activeChatCode) return;
+  const txt = $("teamChatInput").value.trim();
+  if (!txt) return;
+  try {
+    await api(`/api/orders/${encodeURIComponent(_activeChatCode)}/messages`, { method: "POST", body: JSON.stringify({ body: txt }) });
+    $("teamChatInput").value = "";
+    openOrderChat(_activeChatCode);
+  } catch (err) { toast(err.message, true); }
+});
+
+$("inboxSearch")?.addEventListener("input", () => { clearTimeout(window._inbT); window._inbT = setTimeout(loadClientInbox, 220); });

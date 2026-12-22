@@ -293,8 +293,9 @@ def init_db() -> None:
     import catalog_quotes_hub
     import campaigns_hub
     import team_autonomy_hub
+    import gps_dispatch_hub
 
-    for mod in (crm_hub, catalog_quotes_hub, campaigns_hub, team_autonomy_hub):
+    for mod in (crm_hub, catalog_quotes_hub, campaigns_hub, team_autonomy_hub, gps_dispatch_hub):
         mod.init_schema()
         mod.seed_demo()
 
@@ -558,6 +559,12 @@ def _hydrate_order(row: sqlite3.Row) -> Dict[str, Any]:
     d["delivery_fee_fmt"] = fmt_fcfa(d.get("delivery_fee") or 0)
     d["cod_amount_fmt"] = fmt_fcfa(d.get("cod_amount") or 0)
     d["total_to_collect_fmt"] = fmt_fcfa(d.get("total_to_collect") or 0)
+    d["is_client_web"] = (d.get("created_by") == "public_web")
+    dlat = d.get("dropoff_lat")
+    dlng = d.get("dropoff_lng")
+    if dlat is not None and dlng is not None:
+        d["google_maps_url"] = f"https://www.google.com/maps/search/?api=1&query={float(dlat):.6f},{float(dlng):.6f}"
+        d["street_view_url"] = f"https://www.google.com/maps/@?api=1&map_action=pano&viewpoint={float(dlat):.6f},{float(dlng):.6f}"
     # SLA alerts
     d["sla_alert"] = False
     try:
@@ -634,6 +641,20 @@ def create_order(payload: Dict[str, Any], actor_username: str = "public", actor_
     delivery_pin = f"{secrets.randbelow(9000) + 1000}"
     now = now_iso()
 
+    import gps_dispatch_hub
+    p_def_lat, p_def_lng = gps_dispatch_hub.resolve_district_coords(pickup_district)
+    d_def_lat, d_def_lng = gps_dispatch_hub.resolve_district_coords(dropoff_district)
+    try:
+        pickup_lat = float(payload["pickup_lat"]) if payload.get("pickup_lat") not in (None, "") else p_def_lat
+        pickup_lng = float(payload["pickup_lng"]) if payload.get("pickup_lng") not in (None, "") else p_def_lng
+    except Exception:
+        pickup_lat, pickup_lng = p_def_lat, p_def_lng
+    try:
+        dropoff_lat = float(payload["dropoff_lat"]) if payload.get("dropoff_lat") not in (None, "") else d_def_lat
+        dropoff_lng = float(payload["dropoff_lng"]) if payload.get("dropoff_lng") not in (None, "") else d_def_lng
+    except Exception:
+        dropoff_lat, dropoff_lng = d_def_lat, d_def_lng
+
     with get_conn() as conn:
         if merchant_id is None and sender_phone:
             mr = conn.execute("SELECT id FROM merchants WHERE phone = ?", (sender_phone,)).fetchone()
@@ -646,8 +667,9 @@ def create_order(payload: Dict[str, Any], actor_username: str = "public", actor_
                 pickup_district, pickup_address, recipient_name, recipient_phone,
                 dropoff_district, dropoff_address, package_desc, service_type,
                 delivery_fee, cod_amount, total_to_collect, fee_payer, payment_method,
-                status, driver_id, notes, assigned_at, created_by, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, driver_id, notes, assigned_at, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+                created_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tracking_code, delivery_pin, merchant_id, sender_name, sender_phone,
@@ -655,7 +677,8 @@ def create_order(payload: Dict[str, Any], actor_username: str = "public", actor_
                 dropoff_district, dropoff_address, package_desc, service_type,
                 delivery_fee, cod_amount, total_to_collect, fee_payer, payment_method,
                 status, driver_id, (payload.get("notes") or "").strip()[:400],
-                assigned_at, actor_username, now, now,
+                assigned_at, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng,
+                actor_username, now, now,
             ),
         )
         oid = int(cur.lastrowid)

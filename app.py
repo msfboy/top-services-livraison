@@ -30,6 +30,7 @@ import crm_hub
 import catalog_quotes_hub
 import campaigns_hub
 import team_autonomy_hub
+import gps_dispatch_hub
 
 ALLOWED_IMAGE_EXT = {"png", "jpg", "jpeg", "webp"}
 
@@ -1029,6 +1030,119 @@ def api_settings():
     if cfg.get("smtp_password"):
         cfg["smtp_password"] = "********"
     return jsonify({"ok": True, "settings": cfg})
+
+
+# ==============================================================================
+# GPS TEMPS RÉEL, GOOGLE MAPS / STREET VIEW, IA PROXIMITÉ & CHAT CLIENTS
+# ==============================================================================
+
+
+@app.route("/api/public/track/<tracking_code>/live", methods=["GET"])
+def api_public_track_live(tracking_code: str):
+    res = gps_dispatch_hub.get_public_tracking_live(tracking_code)
+    if not res:
+        return jsonify({"ok": False, "error": "Colis introuvable."}), 404
+    return jsonify(res)
+
+
+@app.route("/api/public/track/<tracking_code>/messages", methods=["GET", "POST"])
+def api_public_track_messages(tracking_code: str):
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        res = gps_dispatch_hub.post_order_message(
+            tracking_code=tracking_code,
+            sender_type="client",
+            sender_name=(data.get("sender_name") or "Client").strip(),
+            body=data.get("body") or "",
+            lat=data.get("lat"),
+            lng=data.get("lng"),
+        )
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    res = gps_dispatch_hub.list_order_messages(tracking_code, mark_read=False)
+    if not res.get("ok"):
+        return jsonify(res), 404
+    return jsonify(res)
+
+
+@app.route("/api/driver/location", methods=["POST"])
+@roles_required("livreur", "patron")
+def api_driver_location():
+    u = _current_user()
+    data = request.get_json(force=True, silent=True) or {}
+    target_id = u["id"]
+    if u["role"] == "patron" and str(data.get("driver_id") or "").isdigit():
+        target_id = int(data["driver_id"])
+    res = gps_dispatch_hub.update_driver_location(target_id, data.get("lat"), data.get("lng"), data, u)
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/gps/live", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_gps_live():
+    return jsonify(gps_dispatch_hub.get_live_map_state())
+
+
+@app.route("/api/gps/simulate", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_gps_simulate():
+    return jsonify(gps_dispatch_hub.simulate_live_movement())
+
+
+@app.route("/api/ai/dispatch/recommend/<int:oid>", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_ai_dispatch_recommend(oid: int):
+    res = gps_dispatch_hub.recommend_drivers_for_order(oid)
+    if not res.get("ok"):
+        return jsonify(res), 404
+    return jsonify(res)
+
+
+@app.route("/api/ai/dispatch/auto-assign", methods=["POST"])
+@roles_required("patron", "secretaire")
+def api_ai_dispatch_auto_assign():
+    data = request.get_json(force=True, silent=True) or {}
+    oid = int(data["order_id"]) if str(data.get("order_id") or "").isdigit() else None
+    res = gps_dispatch_hub.ai_auto_assign(oid, _current_user())
+    if not res.get("ok"):
+        return jsonify(res), 400
+    return jsonify(res)
+
+
+@app.route("/api/inbox/orders", methods=["GET"])
+@roles_required("patron", "secretaire")
+def api_inbox_orders():
+    return jsonify(gps_dispatch_hub.list_client_orders_hub(
+        source_filter=request.args.get("source") or "",
+        search=request.args.get("q") or "",
+    ))
+
+
+@app.route("/api/orders/<tracking_code>/messages", methods=["GET", "POST"])
+@roles_required("patron", "secretaire", "livreur")
+def api_order_messages(tracking_code: str):
+    u = _current_user()
+    if request.method == "POST":
+        data = request.get_json(force=True, silent=True) or {}
+        st = "livreur" if u["role"] == "livreur" else "equipe"
+        res = gps_dispatch_hub.post_order_message(
+            tracking_code=tracking_code,
+            sender_type=st,
+            sender_name=u["display_name"] or u["username"],
+            body=data.get("body") or "",
+            lat=data.get("lat"),
+            lng=data.get("lng"),
+        )
+        if not res.get("ok"):
+            return jsonify(res), 400
+        return jsonify(res), 201
+    res = gps_dispatch_hub.list_order_messages(tracking_code, mark_read=(u["role"] in ("patron", "secretaire")))
+    if not res.get("ok"):
+        return jsonify(res), 404
+    return jsonify(res)
 
 
 if __name__ == "__main__":

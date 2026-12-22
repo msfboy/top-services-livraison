@@ -55,6 +55,19 @@
       <button type="button" class="btn btn-light btn-sm" onclick="doShift('out')">⏹ Fin Service</button>
     </div>
 
+    <div class="card" style="padding:12px;background:#faf5ff;border-color:#d8b4fe;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-size:13px;color:var(--navy);">📡 Partage GPS Temps Réel</strong>
+          <div class="muted" id="gpsLiveStatus">En pause — activez pour apparaître sur la carte du dispatch.</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-primary btn-sm" id="toggleGpsBtn" onclick="toggleGpsWatch()">Activer GPS</button>
+          <button type="button" class="btn btn-light btn-sm" onclick="sendGpsOnce()">📍 Ping</button>
+        </div>
+      </div>
+    </div>
+
     <h3 style="margin:12px 0 8px;">📦 Mes Courses Assignées</h3>
     <div id="drvJobs"><div class="empty">Chargement…</div></div>
   </div>
@@ -97,9 +110,10 @@
       const orders = d.orders || [];
       if (!orders.length) { box.innerHTML = '<div class="empty">Aucune course assignée pour le moment.</div>'; return; }
       box.innerHTML = orders.map(o => {
-        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.dropoff_address + " " + o.dropoff_district + " Lomé Togo")}`;
+        const mapsUrl = o.dropoff_lat ? `https://www.google.com/maps/dir/?api=1&destination=${o.dropoff_lat},${o.dropoff_lng}&travelmode=driving` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(o.dropoff_address + " " + o.dropoff_district + " Lomé Togo")}`;
+        const svUrl = o.street_view_url || (o.dropoff_lat ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${o.dropoff_lat},${o.dropoff_lng}` : mapsUrl);
         const phClean = (o.recipient_phone || "").replace(/\D/g, "");
-        const waUrl = phClean ? `https://wa.me/${phClean}?text=${encodeURIComponent("Bonjour " + o.recipient_name + ", je suis votre livreur pour le colis " + o.tracking_code + ".")}` : "#";
+        const waUrl = phClean ? `https://wa.me/${phClean}?text=${encodeURIComponent("Bonjour " + o.recipient_name + ", je suis votre livreur TOP SERVICES pour le colis " + o.tracking_code + ".")}` : "#";
         let btns = "";
         if (o.status === "assignee") btns = `<button class="btn btn-primary btn-sm" onclick="setStatus(${o.id}, 'ramassee')">📦 Colis Ramassé</button>`;
         else if (o.status === "ramassee") btns = `<button class="btn btn-primary btn-sm" onclick="setStatus(${o.id}, 'en_route')">🛵 En route</button>`;
@@ -112,11 +126,12 @@
             </div>
             <div style="margin-top:6px;font-size:14px;"><strong>${esc(o.recipient_name)}</strong> · ${esc(o.dropoff_district)}</div>
             <div class="muted">${esc(o.dropoff_address || o.package_desc)}</div>
-            <div style="margin-top:6px;font-weight:700;color:#006e89;">À encaisser : ${esc(o.total_to_collect_fmt)} (${esc(o.payment_method)})</div>
-            <div class="job-actions">
-              <a href="tel:${esc(o.recipient_phone)}" class="btn btn-light btn-sm" style="justify-content:center;">📞 Appeler</a>
-              <a href="${waUrl}" target="_blank" class="btn btn-wa btn-sm" style="justify-content:center;">💬 WA</a>
-              <a href="${mapsUrl}" target="_blank" class="btn btn-light btn-sm" style="justify-content:center;">📍 GPS</a>
+            <div style="margin-top:6px;font-weight:700;color:#4a1259;">À encaisser : ${esc(o.total_to_collect_fmt)} (${esc(o.payment_method)})</div>
+            <div class="job-actions" style="grid-template-columns:repeat(4,1fr);">
+              <a href="tel:${esc(o.recipient_phone)}" class="btn btn-light btn-sm" style="justify-content:center;">📞</a>
+              <a href="${waUrl}" target="_blank" class="btn btn-wa btn-sm" style="justify-content:center;">💬</a>
+              <a href="${mapsUrl}" target="_blank" class="btn btn-light btn-sm" style="justify-content:center;">🧭</a>
+              <a href="${svUrl}" target="_blank" class="btn btn-gold btn-sm" style="justify-content:center;">👁️</a>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">${btns}</div>
           </div>`;
@@ -180,6 +195,47 @@
       else toast(d.error || "Preuve invalide", true);
     });
     loadMe();
+
+    // Partage GPS live vers la Tour de Contrôle
+    let _gpsWatchId = null;
+    async function pushCoords(lat, lng, acc, spd) {
+      const r = await fetch("/api/driver/location", {
+        method: "POST", headers: {"Content-Type":"application/json", "X-CSRF-Token": CSRF},
+        body: JSON.stringify({ lat, lng, accuracy_m: acc || 15, speed_kmh: spd || 0 }),
+      });
+      const d = await r.json();
+      if (d.ok) {
+        document.getElementById("gpsLiveStatus").textContent = `🟢 Position envoyée : ${d.location.zone_label} (${new Date().toLocaleTimeString("fr-FR")})`;
+      }
+    }
+    function sendGpsOnce() {
+      if (!navigator.geolocation) { toast("GPS indisponible sur cet appareil", true); return; }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => pushCoords(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, (pos.coords.speed || 0) * 3.6),
+        () => toast("Autorisez la géolocalisation GPS.", true),
+        { enableHighAccuracy: true }
+      );
+    }
+    function toggleGpsWatch() {
+      const btn = document.getElementById("toggleGpsBtn");
+      if (_gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(_gpsWatchId);
+        _gpsWatchId = null;
+        btn.textContent = "Activer GPS";
+        btn.className = "btn btn-primary btn-sm";
+        document.getElementById("gpsLiveStatus").textContent = "En pause.";
+        return;
+      }
+      if (!navigator.geolocation) { toast("GPS non supporté.", true); return; }
+      _gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => pushCoords(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, (pos.coords.speed || 0) * 3.6),
+        () => toast("Erreur GPS.", true),
+        { enableHighAccuracy: true, maximumAge: 8000 }
+      );
+      btn.textContent = "Pause GPS";
+      btn.className = "btn btn-danger btn-sm";
+      toast("📡 Partage GPS temps réel activé !");
+    }
   </script>
 </body>
 </html>

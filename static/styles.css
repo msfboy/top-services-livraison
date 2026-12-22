@@ -199,3 +199,32 @@ tr.sla-row { background: #fef2f2; }
   .nav-section-lbl { display: none; }
   .kanban-grid { grid-template-columns: repeat(2, minmax(220px, 1fr)); }
 }
+
+/* GPS Live Map, AI Dispatch & Client Chat */
+.live-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 14px; align-items: start; }
+#liveGpsMap { height: 470px; border-radius: 12px; border: 1px solid var(--border); z-index: 1; }
+.ai-rank-card {
+  background: #faf7fc; border: 1px solid var(--border); border-radius: 11px;
+  padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px;
+}
+.ai-rank-card.top { background: #ecfdf5; border-color: #6ee7b7; }
+.inbox-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; align-items: start; }
+.inbox-row {
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  margin-bottom: 7px; cursor: pointer; background: #fff; font-size: 12.5px;
+}
+.inbox-row:hover { border-color: var(--navy-2); background: #faf7fc; }
+.inbox-row.active { border-color: var(--amber); background: #fff5f2; }
+.chat-thread {
+  background: #f8f5fa; border: 1px solid var(--border); border-radius: 12px;
+  padding: 12px; max-height: 310px; min-height: 140px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.chat-bubble { max-width: 82%; padding: 8px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.4; }
+.chat-bubble.client { align-self: flex-start; background: #fff; border: 1px solid var(--border); color: var(--text); }
+.chat-bubble.equipe { align-self: flex-end; background: var(--navy-2); color: #fff; }
+.unread-pill {
+  background: var(--danger); color: #fff; font-size: 10.5px; font-weight: 800;
+  padding: 1px 7px; border-radius: 999px; margin-left: auto;
+}
+@media (max-width: 980px) { .live-grid, .inbox-grid { grid-template-columns: 1fr; } }

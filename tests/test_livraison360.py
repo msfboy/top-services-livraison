@@ -424,6 +424,108 @@ class Livraison360TestSuite(unittest.TestCase):
         self.assertEqual(r_g.status_code, 200)
         self.assertEqual(r_g.get_json()["goal"]["revenue_target"], 5000000.0)
 
+    def test_13_gps_live_telemetry_and_street_view_links(self):
+        csrf_drv = self._login("koffi", "livreur123")
+        r_loc = self.client.post(
+            "/api/driver/location",
+            headers={"X-CSRF-Token": csrf_drv},
+            json={"lat": 6.1310, "lng": 1.2150, "speed_kmh": 30, "battery_pct": 85},
+        )
+        self.assertEqual(r_loc.status_code, 200)
+        loc = r_loc.get_json()["location"]
+        self.assertIn("google.com/maps/search", loc["google_maps_url"])
+        self.assertIn("map_action=pano", loc["street_view_url"])
+
+        self._login("secretaire", "sec123")
+        live = self.client.get("/api/gps/live").get_json()
+        self.assertTrue(live["ok"])
+        self.assertGreaterEqual(len(live["drivers"]), 3)
+        self.assertGreaterEqual(len(live["orders"]), 1)
+        self.assertIn("street_view_url", live["orders"][0])
+
+        r_sim = self.client.post("/api/gps/simulate", headers={"X-CSRF-Token": self._login("secretaire", "sec123")})
+        self.assertEqual(r_sim.status_code, 200)
+        self.assertGreaterEqual(r_sim.get_json()["moved"], 3)
+
+    def test_14_ai_proximity_dispatch_and_auto_assign(self):
+        csrf_sec = self._login("secretaire", "sec123")
+        hdrs = {"X-CSRF-Token": csrf_sec}
+        # Move yao very close to Baguida (6.1620, 1.3185)
+        yao = next(u for u in self.db.list_users("livreur") if u["username"] == "yao")
+        csrf_pat = self._login("patron", "patron123")
+        self.client.post(
+            "/api/driver/location",
+            headers={"X-CSRF-Token": csrf_pat},
+            json={"driver_id": yao["id"], "lat": 6.1625, "lng": 1.3175},
+        )
+        # Create unassigned order picking up in Baguida
+        csrf_sec = self._login("secretaire", "sec123")
+        hdrs = {"X-CSRF-Token": csrf_sec}
+        r_ord = self.client.post(
+            "/api/orders",
+            headers=hdrs,
+            json={
+                "sender_name": "Boutique Baguida",
+                "recipient_name": "Client Proche",
+                "pickup_district": "Baguida",
+                "dropoff_district": "Baguida",
+                "dropoff_lat": 6.1630,
+                "dropoff_lng": 1.3190,
+            },
+        )
+        self.assertEqual(r_ord.status_code, 201)
+        oid = r_ord.get_json()["id"]
+
+        rec = self.client.get(f"/api/ai/dispatch/recommend/{oid}").get_json()
+        self.assertTrue(rec["ok"])
+        self.assertEqual(rec["recommendations"][0]["username"], "yao")
+        self.assertLess(rec["recommendations"][0]["dist_km"], 0.5)
+
+        r_auto = self.client.post("/api/ai/dispatch/auto-assign", headers=hdrs, json={"order_id": oid})
+        self.assertEqual(r_auto.status_code, 200)
+        self.assertEqual(r_auto.get_json()["assigned_count"], 1)
+        self.assertEqual(r_auto.get_json()["assignments"][0]["driver_id"], yao["id"])
+
+    def test_15_client_orders_inbox_and_bidirectional_chat(self):
+        anon = self.app.test_client()
+        r_ord = anon.post(
+            "/api/public/orders",
+            json={
+                "sender_name": "Client Web",
+                "sender_phone": "+22897112233",
+                "recipient_name": "Destinataire Chat",
+                "recipient_phone": "+22897112244",
+                "dropoff_district": "Tokoin",
+                "dropoff_lat": 6.1550,
+                "dropoff_lng": 1.2200,
+            },
+        )
+        self.assertEqual(r_ord.status_code, 201)
+        tc = r_ord.get_json()["order"]["tracking_code"]
+
+        # Client sends message + GPS pin update via tracking page API
+        r_m1 = anon.post(
+            f"/api/public/track/{tc}/messages",
+            json={"sender_name": "Destinataire Chat", "body": "Portail bleu en face pharmacie", "lat": 6.1562, "lng": 1.2211},
+        )
+        self.assertEqual(r_m1.status_code, 201)
+
+        # Staff checks unified inbox & replies
+        csrf_sec = self._login("secretaire", "sec123")
+        hdrs = {"X-CSRF-Token": csrf_sec}
+        inb = self.client.get("/api/inbox/orders?source=web").get_json()
+        self.assertTrue(any(o["tracking_code"] == tc and o["unread_count"] >= 1 for o in inb["orders"]))
+
+        r_rep = self.client.post(f"/api/orders/{tc}/messages", headers=hdrs, json={"body": "Bien reçu, le livreur arrive dans 10 min !"})
+        self.assertEqual(r_rep.status_code, 201)
+
+        # Client sees reply + updated GPS coordinates on /live
+        live = anon.get(f"/api/public/track/{tc}/live").get_json()
+        self.assertTrue(live["ok"])
+        self.assertAlmostEqual(live["dropoff"]["lat"], 6.1562, places=4)
+        self.assertEqual(len(live["messages"]), 2)
+        self.assertIn("street_view_url", live["dropoff"])
+
 
 if __name__ == "__main__":
     unittest.main()

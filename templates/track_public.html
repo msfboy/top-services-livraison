@@ -6,6 +6,8 @@
   <title>Suivi Colis {{ order.tracking_code }} — {{ settings.company_name }}</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { background: linear-gradient(155deg, #f7f4f9 0%, #f3e8ff 65%, #fff1ec 100%); padding: 20px 14px 50px; min-height: 100vh; }
     .wrap { max-width: 680px; margin: 0 auto; }
@@ -54,6 +56,30 @@
     </div>
 
     <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h3>🗺️ Carte GPS Live &amp; Destination</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a id="trkMapsBtn" href="{{ order.google_maps_url or '#' }}" target="_blank" class="btn btn-light btn-sm">🌍 Google Maps</a>
+          <a id="trkSvBtn" href="{{ order.street_view_url or '#' }}" target="_blank" class="btn btn-gold btn-sm">👁️ Street View</a>
+        </div>
+      </div>
+      <div id="trkLiveEta" class="muted" style="margin-bottom:8px;">Actualisation GPS en direct toutes les 8 secondes…</div>
+      <div id="trackLiveMap" style="height:260px;border-radius:12px;border:1px solid var(--border);z-index:1;"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-bottom:8px;">💬 Discuter avec {{ settings.company_name }}</h3>
+      <div id="trkChatBox" class="chat-thread" style="margin-bottom:10px;">
+        <div class="empty">Chargement de la conversation…</div>
+      </div>
+      <form id="trkChatForm" style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input id="trkChatInput" class="input" style="flex:1;min-width:180px;" placeholder="Écrire une précision (portail, étage, horaire…)" />
+        <button type="button" class="btn btn-light btn-sm" id="trkShareGpsBtn" title="Envoyer ma position GPS">📍 Ma position</button>
+        <button type="submit" class="btn btn-primary btn-sm">Envoyer</button>
+      </form>
+    </div>
+
+    <div class="card">
       <h3 style="margin-bottom:8px;">⭐ Évaluer cette livraison</h3>
       {% if order.rating_stars %}
         <div style="font-size:14px;color:#065f46;font-weight:700;">Merci ! Vous avez noté : {{ '★' * order.rating_stars }} ({{ order.rating_stars }}/5)</div>
@@ -81,6 +107,79 @@
       const d = await r.json();
       document.getElementById("rateRes").textContent = d.ok ? (d.is_alert ? "Merci — votre retour a été transmis en priorité à la Direction." : "Merci infiniment pour votre avis !") : (d.error || "Erreur");
     });
+
+    // Live GPS Map & Direct Chat
+    const TC = "{{ order.tracking_code }}";
+    const CNAME = {{ order.recipient_name|tojson }};
+    let _tMap = null, _destM = null, _drvM = null, _line = null;
+    const escH = (s) => String(s || "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+    function renderChat(msgs) {
+      const box = document.getElementById("trkChatBox");
+      if (!msgs || !msgs.length) { box.innerHTML = '<div class="muted" style="text-align:center;padding:12px;">Aucun message pour le moment. Écrivez-nous ci-dessous !</div>'; return; }
+      box.innerHTML = msgs.map(m => {
+        const cls = m.sender_type === "client" ? "client" : "equipe";
+        const extra = m.street_view_url ? `<div style="margin-top:4px;"><a href="${m.street_view_url}" target="_blank" style="color:inherit;font-weight:700;font-size:11.5px;">👁️ Voir sur Street View</a></div>` : "";
+        return `<div class="chat-bubble ${cls}"><strong>${escH(m.sender_name)}</strong><div>${escH(m.body)}</div>${extra}<div style="font-size:10px;opacity:.7;margin-top:2px;">${escH((m.created_at || "").slice(11,16))}</div></div>`;
+      }).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function refreshTrackLive() {
+      try {
+        const res = await fetch(`/api/public/track/${TC}/live`);
+        if (!res.ok) return;
+        const d = await res.json();
+        document.getElementById("trkMapsBtn").href = d.dropoff.google_maps_url;
+        document.getElementById("trkSvBtn").href = d.dropoff.street_view_url;
+        if (window.L) {
+          if (!_tMap) {
+            _tMap = L.map("trackLiveMap").setView([d.dropoff.lat, d.dropoff.lng], 13);
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(_tMap);
+          }
+          if (!_destM) _destM = L.marker([d.dropoff.lat, d.dropoff.lng]).addTo(_tMap).bindPopup(`📍 Destination : ${d.dropoff.district}`);
+          else _destM.setLatLng([d.dropoff.lat, d.dropoff.lng]);
+          if (d.driver) {
+            document.getElementById("trkLiveEta").innerHTML = `🛵 <strong>${escH(d.driver.name)}</strong> est à <strong>${d.driver.distance_km} km</strong> (env. <strong>${d.driver.eta_min} min</strong> · ${escH(d.driver.zone_label)})`;
+            const drvIcon = L.divIcon({ className: "", html: `<div style="background:#e84c22;color:#fff;padding:4px 8px;border-radius:999px;font-weight:800;font-size:12px;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,.3);">🛵</div>`, iconSize: [30, 30] });
+            if (!_drvM) _drvM = L.marker([d.driver.lat, d.driver.lng], { icon: drvIcon }).addTo(_tMap).bindPopup(`🛵 ${d.driver.name}`);
+            else _drvM.setLatLng([d.driver.lat, d.driver.lng]);
+            if (_line) _tMap.removeLayer(_line);
+            _line = L.polyline([[d.driver.lat, d.driver.lng], [d.dropoff.lat, d.dropoff.lng]], { color: "#e84c22", dashArray: "6,6", weight: 3 }).addTo(_tMap);
+            _tMap.fitBounds(_line.getBounds(), { padding: [30, 30] });
+          } else {
+            document.getElementById("trkLiveEta").textContent = `Statut actuel : ${d.status_label}`;
+          }
+        }
+        renderChat(d.messages || []);
+      } catch (e) {}
+    }
+
+    document.getElementById("trkChatForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const inp = document.getElementById("trkChatInput");
+      const txt = inp.value.trim();
+      if (!txt) return;
+      const r = await fetch(`/api/public/track/${TC}/messages`, {
+        method: "POST", headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({ sender_name: CNAME, body: txt }),
+      });
+      if (r.ok) { inp.value = ""; refreshTrackLive(); }
+    });
+
+    document.getElementById("trkShareGpsBtn").addEventListener("click", () => {
+      if (!navigator.geolocation) { alert("GPS non disponible sur cet appareil."); return; }
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        await fetch(`/api/public/track/${TC}/messages`, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({ sender_name: CNAME, body: "Voici ma position GPS exacte pour la livraison.", lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        });
+        refreshTrackLive();
+      }, () => alert("Autorisez la géolocalisation pour envoyer votre position."));
+    });
+
+    refreshTrackLive();
+    setInterval(refreshTrackLive, 8000);
   </script>
 </body>
 </html>
